@@ -115,9 +115,6 @@ impl Source for TempleScan {
 	}
 
 	fn get_page_list(&self, manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		if chapter.locked {
-			bail!("This chapter is early access for subscribers on Temple Scan");
-		}
 		let doc = fetch_doc(&format!("{BASE_URL}/comic/{}/{}", manga.key, chapter.key))?;
 		if doc.select("main p").into_iter().flatten().any(|p| {
 			p.text()

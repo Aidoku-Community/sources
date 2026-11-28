@@ -225,25 +225,20 @@ fn parse_home_latest(doc: &Document, show_locked: bool) -> Vec<MangaWithChapter>
 				.and_then(|el| el.text())
 				.filter(|t| !t.is_empty());
 			let manga = parse_card_anchor(&cover_link, title)?;
-			let mut fallback = None;
-			let mut picked = None;
-			for anchor in article.select("ul a[href]").into_iter().flatten() {
-				let Some(href) = anchor.attr("href") else {
-					continue;
-				};
-				if let Some((series, Some(ch_slug))) = parse_comic_href(&href)
-					&& series == manga.key
-				{
-					let ch = parse_chapter_anchor(&anchor, &series, ch_slug, None, false);
-					if !ch.locked {
-						picked = Some(ch);
-						break;
-					} else if fallback.is_none() {
-						fallback = Some(ch);
+			let chapter = article
+				.select("ul a[href]")
+				.into_iter()
+				.flatten()
+				.find_map(|anchor| {
+					let (series, ch_slug) = parse_comic_href(&anchor.attr("href")?)?;
+					if series != manga.key {
+						return None;
 					}
-				}
-			}
-			let chapter = picked.or_else(|| show_locked.then_some(fallback).flatten())?;
+					Some(parse_chapter_anchor(
+						&anchor, &series, ch_slug?, None, false,
+					))
+					.filter(|ch| show_locked || !ch.locked)
+				})?;
 			seen.insert(manga.key.clone())
 				.then_some(MangaWithChapter { manga, chapter })
 		})

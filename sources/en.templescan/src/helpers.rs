@@ -357,11 +357,8 @@ pub fn parse_chapter_anchor(
 			labels.push(label);
 		}
 	}
-	let name = labels
-		.first()
-		.cloned()
-		.unwrap_or_else(|| chapter_slug.clone());
-	let number = first_number(&name).or(position);
+	let name = labels.first().map_or(chapter_slug.as_str(), String::as_str);
+	let number = first_number(name).or(position);
 	let subtitle = labels
 		.get(1)
 		.filter(|s| {
@@ -371,7 +368,7 @@ pub fn parse_chapter_anchor(
 				.is_none_or(|dt| !dt.contains(s.as_str()))
 		})
 		.and_then(|s| strip_chapter_label(s, number));
-	let title = subtitle.or_else(|| strip_chapter_label(&name, number));
+	let title = subtitle.or_else(|| strip_chapter_label(name, number));
 	let date_uploaded = anchor
 		.select_first("time[datetime]")
 		.and_then(|el| el.attr("datetime"))
