@@ -105,9 +105,6 @@ impl Source for RinkoComics {
 	}
 
 	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		if chapter.locked {
-			bail!("This chapter is locked on Rinko Comics");
-		}
 		let url = format!("{BASE_URL}/{}/", chapter.key);
 		let html = get_html(&url)?;
 

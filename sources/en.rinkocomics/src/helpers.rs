@@ -149,14 +149,28 @@ pub fn parse_date(label: &str) -> Option<i64> {
 }
 
 // One parser for every chapter row: series pages, their load-more fragments and the home list.
-pub fn chapter(row: &Element) -> Option<Chapter> {
+// `series` is given for home rows, whose paid rows have no address.
+pub fn chapter(row: &Element, series: Option<&str>) -> Option<Chapter> {
 	// Paid rows link to "#" and keep their address in `data-permalink`.
 	let locked = row.has_attr("data-reason");
-	let url = row.attr(if locked {
+	let url = match row.attr(if locked {
 		"abs:data-permalink"
 	} else {
 		"abs:href"
-	})?;
+	}) {
+		Some(url) => url,
+		// WordPress made the slug from the title, which such rows keep.
+		None => {
+			let series = series.filter(|_| locked)?;
+			let kind = if series.starts_with("novel/") {
+				"novel_chapter"
+			} else {
+				"chapter"
+			};
+			let title = row.attr("data-title")?.replace(['\'', '\u{2019}'], "");
+			format!("{BASE_URL}/{kind}/{}/", slugify(&title))
+		}
+	};
 	let spans = row.select("span")?.collect::<Vec<_>>();
 	let label = spans
 		.iter()
@@ -165,10 +179,12 @@ pub fn chapter(row: &Element) -> Option<Chapter> {
 	let end = number
 		.find(|c: char| !c.is_ascii_digit() && c != '.')
 		.unwrap_or(number.len());
+	let chapter_number = number[..end].trim_end_matches('.').parse().ok();
+	let labelled = end < number.len();
 	Some(Chapter {
 		key: key_of(&url)?,
-		title: text(row, "span.truncate").or_else(|| (end < number.len()).then(|| label.clone())),
-		chapter_number: number[..end].trim_end_matches('.').parse().ok(),
+		title: text(row, "span.truncate").or_else(|| labelled.then_some(label)),
+		chapter_number,
 		// From the end: a comic row's outer span also holds the label.
 		date_uploaded: spans
 			.iter()
@@ -238,7 +254,7 @@ fn rows(doc: &Document, show_locked: bool) -> Vec<Chapter> {
 	// Comics list `a.chapter-item` rows; a novel lists every episode under `[data-ep]`.
 	doc.select("a.chapter-item, [data-ep] > a")
 		.map(|rows| {
-			rows.filter_map(|row| chapter(&row))
+			rows.filter_map(|row| chapter(&row, None))
 				.filter(|chapter| show_locked || !chapter.locked)
 				.collect()
 		})

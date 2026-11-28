@@ -1,6 +1,7 @@
 use crate::{
 	RinkoComics,
 	helpers::{BASE_URL, browse_page, card, chapter, checked_html, cover, key_of, text},
+	settings,
 };
 use aidoku::{
 	Chapter, ContentRating, Home, HomeComponent, HomeComponentValue, HomeLayout, HomePartialResult,
@@ -67,22 +68,25 @@ fn cards(doc: &Document, selector: &str) -> Vec<Link> {
 		.unwrap_or_default()
 }
 
-// Each title's newest chapter it can open: paid rows on home carry no address.
-fn latest(doc: &Document) -> Vec<MangaWithChapter> {
+// Each title's newest chapter, its newest free one unless locked chapters are shown.
+fn latest(doc: &Document, show_locked: bool) -> Vec<MangaWithChapter> {
 	doc.select("#cw-latest article")
 		.map(|articles| {
 			articles
 				.filter_map(|article| {
+					let manga = Manga {
+						cover: cover(&article),
+						..card(&article.select_first("a.line-clamp-2")?)?
+					};
+					let chapter = article
+						.select("a.chapter-item")?
+						.filter_map(|row| chapter(&row, Some(&manga.key)))
+						.find(|chapter| show_locked || !chapter.locked)?;
 					Some(MangaWithChapter {
-						manga: Manga {
-							cover: cover(&article),
-							..card(&article.select_first("a.line-clamp-2")?)?
-						},
+						manga,
 						chapter: Chapter {
 							url: None,
-							..article
-								.select("a.chapter-item")?
-								.find_map(|row| chapter(&row))?
+							..chapter
 						},
 					})
 				})
@@ -95,6 +99,7 @@ pub fn layout(
 	home: Option<&Document>,
 	new: Option<&Document>,
 	novels: Option<&Document>,
+	show_locked: bool,
 ) -> HomeLayout {
 	let mut components = Vec::new();
 	if let Some(home) = home {
@@ -118,7 +123,7 @@ pub fn layout(
 				},
 			));
 		}
-		let entries = latest(home);
+		let entries = latest(home, show_locked);
 		if !entries.is_empty() {
 			components.push(component(
 				"Latest Releases (Comics)",
@@ -162,7 +167,7 @@ pub fn layout(
 		}
 	}
 	if let Some(novels) = novels {
-		let entries = latest(novels);
+		let entries = latest(novels, show_locked);
 		if !entries.is_empty() {
 			components.push(component(
 				"Latest Releases (Novels)",
@@ -217,7 +222,12 @@ impl Home for RinkoComics {
 			pages.next().flatten(),
 			pages.next().flatten(),
 		);
-		let layout = layout(home.as_ref(), new.as_ref(), novels.as_ref());
+		let layout = layout(
+			home.as_ref(),
+			new.as_ref(),
+			novels.as_ref(),
+			settings::show_locked_chapters(),
+		);
 		if layout.components.is_empty() {
 			return Err(failure.unwrap_or_else(|| error!("Rinko Comics' home page was empty")));
 		}
