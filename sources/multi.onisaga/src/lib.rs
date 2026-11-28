@@ -202,8 +202,6 @@ impl Source for OniSaga {
 
 		if needs_details {
 			manga.copy_from(Manga::try_from(detail)?);
-		} else {
-			manga.key = detail.slug;
 		}
 		if !needs_chapters {
 			return Ok(manga);

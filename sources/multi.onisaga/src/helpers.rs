@@ -226,7 +226,6 @@ pub fn slugify(name: &str) -> String {
 	for ch in name.chars() {
 		match ch {
 			_ if ch.is_ascii() => ascii.push(ch.to_ascii_lowercase()),
-			'\'' | '\u{2019}' => {}
 			'à'..='å' | 'ā' | 'À'..='Å' | 'Ā' => ascii.push('a'),
 			'æ' | 'Æ' => ascii.push_str("ae"),
 			'ç' | 'ć' | 'č' | 'Ç' | 'Ć' | 'Č' => ascii.push('c'),

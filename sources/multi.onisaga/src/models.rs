@@ -418,7 +418,6 @@ impl LatestUnit {
 			title,
 			chapter_number,
 			date_uploaded: self.at.as_deref().and_then(parse_iso_date),
-			language: Some(self.language),
 			..Default::default()
 		})
 	}
