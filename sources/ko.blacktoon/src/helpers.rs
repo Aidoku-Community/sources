@@ -119,7 +119,7 @@ pub fn extract_js_array(src: &str) -> Option<&str> {
 }
 
 pub fn extract_chapter_number(title: &str) -> Option<f32> {
-	let (before, _) = title.split_once('화')?;
+	let (before, _) = title.rsplit_once('화')?;
 	before
 		.split(|c: char| !c.is_ascii_digit() && c != '.')
 		.rfind(|s| !s.is_empty())?

@@ -283,22 +283,22 @@ impl Source for BlackToon {
 					if node.has_class("badge-secondary") {
 						has_weekday = true;
 					}
-					if let Some(text) = node.text() {
-						let t = text.trim();
-						if !t.is_empty() && !tags.iter().any(|existing| existing == t) {
-							if t == "성인" || t.contains("19") {
-								is_nsfw = true;
-							}
-							if t == "완결" {
-								is_completed = true;
-							}
-							if t != "ALL"
-								&& t != "N" && t != "성인"
-								&& !t.contains("19") && !t.contains("15")
-								&& !node.has_class("badge-secondary")
-							{
-								tags.push(t.into());
-							}
+					if let Some(tag) = node.text()
+						&& !tag.is_empty() && !tags.contains(&tag)
+					{
+						if tag == "성인" || tag.contains("19") {
+							is_nsfw = true;
+						}
+						if tag == "완결" {
+							is_completed = true;
+						}
+						if tag != "ALL"
+							&& tag != "N" && tag != "성인"
+							&& !tag.contains("19")
+							&& !tag.contains("15")
+							&& !node.has_class("badge-secondary")
+						{
+							tags.push(tag);
 						}
 					}
 				}
