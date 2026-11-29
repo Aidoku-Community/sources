@@ -650,7 +650,7 @@ impl NotificationHandler for Mangadotnet {
 	}
 }
 
-const LOGIN_COOKIE_KEY: &str = "ory_kratos_session";
+const LOGIN_COOKIE_KEY: &str = "__Secure-mangadot_session";
 const CLOUDFLARE_COOKIE_KEY: &str = "cf_clearance";
 
 impl WebLoginHandler for Mangadotnet {
