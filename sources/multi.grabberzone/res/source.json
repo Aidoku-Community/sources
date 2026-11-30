@@ -2,10 +2,12 @@
 	"info": {
 		"id": "multi.grabberzone",
 		"name": "GrabberZone",
-		"version": 1,
+		"version": 2,
 		"url": "https://grabber.zone",
-		"languages": ["multi"],
-		"minAppVersion": "0.7.1"
+		"languages": [
+			"multi"
+		],
+		"minAppVersion": "0.8.3"
 	},
 	"config": {
 		"hidesFiltersWhileSearching": true

@@ -2,12 +2,12 @@
 	"info": {
 		"id": "en.aquamanga",
 		"name": "Aqua Manga",
-		"version": 2,
+		"version": 3,
 		"url": "https://aquareader.org",
 		"contentRating": 1,
 		"languages": [
 			"en"
 		],
-		"minAppVersion": "0.7.1"
+		"minAppVersion": "0.8.3"
 	}
 }

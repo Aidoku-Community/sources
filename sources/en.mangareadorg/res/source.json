@@ -2,11 +2,13 @@
 	"info": {
 		"id": "en.mangareadorg",
 		"name": "MangaRead.org",
-		"version": 2,
+		"version": 3,
 		"url": "https://www.mangaread.org",
 		"contentRating": 1,
-		"languages": ["en"],
-		"minAppVersion": "0.7.1"
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
 	},
 	"config": {
 		"breakingChangeVersion": 2
