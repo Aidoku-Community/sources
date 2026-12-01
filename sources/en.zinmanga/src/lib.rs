@@ -59,7 +59,13 @@ impl Impl for ZinManga {
 			if needs_details {
 				send_partial_result(&manga);
 			}
-			let slug = manga.key.rsplit('/').next().unwrap_or_default();
+			let slug = manga
+				.key
+				.trim_end_matches('/')
+				.rsplit('/')
+				.next()
+				.filter(|slug| !slug.is_empty())
+				.ok_or(error!("Missing manga slug"))?;
 			let response: ChaptersResponse = helpers::response(Request::get(format!(
 				"{BASE_URL}/api/comics/{slug}/chapters"
 			))?)?
