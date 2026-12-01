@@ -39,7 +39,8 @@
 		]
 	},
 	{
-		"type": "select",     
+		"type": "select",
+		"id": "genre",
 		"isGenre": true,
 		"title": "장르",
 		"options": [
