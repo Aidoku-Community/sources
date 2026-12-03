@@ -21,7 +21,7 @@ pub struct ChapterItem {
 	pub date: String,
 }
 
-#[derive(Debug, Clone, Deserialize, Default)]
+#[derive(Debug, Deserialize)]
 pub struct SeriesItem {
 	#[serde(rename = "x")]
 	pub id: String,
@@ -39,8 +39,6 @@ pub struct SeriesItem {
 	pub pday: String,
 	#[serde(rename = "tag", default)]
 	pub tag: String,
-	#[serde(skip)]
-	pub is_completed: bool,
 }
 
 impl SeriesItem {

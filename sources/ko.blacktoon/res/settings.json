@@ -23,7 +23,7 @@
 				"title": "최신 링크 가져오기",
 				"notification": "fetchLatestUrl",
 				"confirmTitle": "링크 업데이트",
-				"confirmMessage": "blacktoon.me에서 자동으로 URL를 업데이트합니다",
+				"confirmMessage": "최신 작품 주소를 찾아 URL 설정을 업데이트합니다.",
 				"refreshes": [
 					"content"
 				]

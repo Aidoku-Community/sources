@@ -1,6 +1,6 @@
 #![no_std]
 
-use core::cell::RefCell;
+use core::cell::{Ref, RefCell};
 
 use aidoku::{
 	BaseUrlProvider, Chapter, ContentRating, DeepLinkHandler, DeepLinkResult, FilterValue,
@@ -24,28 +24,63 @@ use models::{ChapterItem, Hosts, SeriesItem};
 
 const PAGE_SIZE: usize = 24;
 
+#[derive(Default)]
+struct BaseUrlCache {
+	configured: Option<String>,
+	discovered: Option<String>,
+}
+
+#[derive(Default)]
 pub struct BlackToon {
+	base_url: RefCell<BaseUrlCache>,
 	hosts: RefCell<Option<Hosts>>,
 	ongoing_series: RefCell<Option<Vec<SeriesItem>>>,
 	completed_series: RefCell<Option<Vec<SeriesItem>>>,
 }
 
-impl Default for BlackToon {
-	fn default() -> Self {
-		Self {
-			hosts: RefCell::new(None),
-			ongoing_series: RefCell::new(None),
-			completed_series: RefCell::new(None),
-		}
-	}
+fn normalize_search(text: &str) -> String {
+	let mut normalized = text.to_lowercase();
+	normalized.retain(|c| !c.is_whitespace());
+	normalized
 }
 
 impl BlackToon {
-	fn get_hosts(&self, base_url: &str) -> core::cell::Ref<'_, Hosts> {
+	fn current_base_url(&self) -> Ref<'_, str> {
+		let configured = helpers::configured_base_url();
+		let mut cache = self.base_url.borrow_mut();
+		if cache.configured != configured {
+			self.clear_content_cache();
+			cache.configured = configured;
+			cache.discovered = None;
+		}
+		if cache.configured.is_none() && cache.discovered.is_none() {
+			cache.discovered = helpers::discover_base_url();
+			if cache.discovered.is_some() {
+				// A previous discovery failure may have populated the fallback domain's cache.
+				self.clear_content_cache();
+			}
+		}
+		drop(cache);
+		Ref::map(self.base_url.borrow(), |cache| {
+			cache
+				.configured
+				.as_deref()
+				.or(cache.discovered.as_deref())
+				.unwrap_or(helpers::DEFAULT_BASE_URL)
+		})
+	}
+
+	fn clear_content_cache(&self) {
+		*self.hosts.borrow_mut() = None;
+		*self.ongoing_series.borrow_mut() = None;
+		*self.completed_series.borrow_mut() = None;
+	}
+
+	fn get_hosts(&self, base_url: &str) -> Ref<'_, Hosts> {
 		if self.hosts.borrow().is_none() {
 			*self.hosts.borrow_mut() = Some(helpers::fetch_hosts(base_url));
 		}
-		core::cell::Ref::map(self.hosts.borrow(), |h| h.as_ref().unwrap())
+		Ref::map(self.hosts.borrow(), |h| h.as_ref().unwrap())
 	}
 
 	fn ensure_series(&self, completed: bool, base_url: &str) -> Result<()> {
@@ -66,7 +101,7 @@ impl BlackToon {
 		let url = format!("{}/{file}", hosts.webtoon);
 		drop(hosts);
 
-		let items = helpers::fetch_series_list(&url, completed)?;
+		let items = helpers::fetch_series_list(&url, base_url)?;
 		*cache.borrow_mut() = Some(items);
 		Ok(())
 	}
@@ -84,15 +119,19 @@ impl Source for BlackToon {
 		page: i32,
 		filters: Vec<FilterValue>,
 	) -> Result<MangaPageResult> {
-		let base_url = helpers::get_base_url();
+		let base_url = self.current_base_url();
 
 		let mut sort_index = 0; // 0: 최신순, 1: 인기순
 		let mut weekday = String::new();
-		let mut filter_genre: Option<String> = None;
+		let mut filter_genre = None;
+		let mut author = None;
 
 		for filter in filters {
 			match filter {
 				FilterValue::Sort { index, .. } => sort_index = index,
+				FilterValue::Text { id, value } if id == "author" => {
+					author = Some(normalize_search(&value)).filter(|s| !s.is_empty());
+				}
 				FilterValue::Select { id, value } if id == "weekday" => {
 					weekday = value;
 				}
@@ -119,15 +158,10 @@ impl Source for BlackToon {
 		let ongoing_slice = ongoing_borrow.as_deref().unwrap_or(&[]);
 		let completed_slice = completed_borrow.as_deref().unwrap_or(&[]);
 
-		let query_clean = query
+		let query = query
 			.as_deref()
-			.map(str::trim)
-			.filter(|q| !q.is_empty())
-			.map(|q| {
-				let mut s = q.to_lowercase();
-				s.retain(|c| !c.is_whitespace());
-				s
-			});
+			.map(normalize_search)
+			.filter(|s| !s.is_empty());
 
 		let target_pday = match weekday.as_str() {
 			"mon" => Some("1"),
@@ -144,21 +178,6 @@ impl Source for BlackToon {
 		let genre_pattern = filter_genre.as_deref().map(|g| format!(",{g},"));
 
 		let matches = |item: &SeriesItem| -> bool {
-			if let Some(ref q) = query_clean
-				&& !item.title.contains(q)
-				&& !item.author.contains(q)
-			{
-				let mut title_clean = item.title.to_lowercase();
-				title_clean.retain(|c| !c.is_whitespace());
-				if !title_clean.contains(q) {
-					let mut author_clean = item.author.to_lowercase();
-					author_clean.retain(|c| !c.is_whitespace());
-					if !author_clean.contains(q) {
-						return false;
-					}
-				}
-			}
-
 			if let Some(pday) = target_pday
 				&& item.pday != pday
 			{
@@ -171,7 +190,19 @@ impl Source for BlackToon {
 				return false;
 			}
 
-			true
+			if let Some(author) = author.as_deref()
+				&& !(item.author.contains(author)
+					|| normalize_search(&item.author).contains(author))
+			{
+				return false;
+			}
+
+			query.as_deref().is_none_or(|q| {
+				item.title.contains(q)
+					|| item.author.contains(q)
+					|| normalize_search(&item.title).contains(q)
+					|| normalize_search(&item.author).contains(q)
+			})
 		};
 
 		let mut filtered: Vec<&SeriesItem> = Vec::new();
@@ -213,11 +244,11 @@ impl Source for BlackToon {
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
-		let base_url = helpers::get_base_url();
+		let base_url = self.current_base_url();
 
 		if needs_details {
 			let url = format!("{base_url}/webtoon/{}.html", manga.key);
-			let html = helpers::request(&url)?.html()?;
+			let html = helpers::request_with_referer(&url, &base_url)?.html()?;
 
 			if let Some(title) = html
 				.select_first(".col-12.col-sm-5.col-md-5 h3, h3 b, h3")
@@ -280,7 +311,8 @@ impl Source for BlackToon {
 			if let Some(badge_nodes) = html.select(".col-12.col-sm-5.col-md-5 .badge") {
 				let mut tags = Vec::new();
 				for node in badge_nodes {
-					if node.has_class("badge-secondary") {
+					let is_weekday_badge = node.has_class("badge-secondary");
+					if is_weekday_badge {
 						has_weekday = true;
 					}
 					if let Some(tag) = node.text()
@@ -296,7 +328,7 @@ impl Source for BlackToon {
 							&& tag != "N" && tag != "성인"
 							&& !tag.contains("19")
 							&& !tag.contains("15")
-							&& !node.has_class("badge-secondary")
+							&& !is_weekday_badge
 						{
 							tags.push(tag);
 						}
@@ -353,7 +385,7 @@ impl Source for BlackToon {
 			let hosts = self.get_hosts(&base_url);
 			let url = format!("{}/data/toonlist/{}.js", hosts.toon_list, manga.key);
 			drop(hosts);
-			let content = helpers::request(&url)?.string()?;
+			let content = helpers::request_with_referer(&url, &base_url)?.string()?;
 			let Some(json_str) = helpers::extract_js_array(&content) else {
 				bail!("회차 목록 데이터를 불러올 수 없습니다.");
 			};
@@ -379,10 +411,10 @@ impl Source for BlackToon {
 	}
 
 	fn get_page_list(&self, manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		let base_url = helpers::get_base_url();
+		let base_url = self.current_base_url();
 		let hosts = self.get_hosts(&base_url);
 		let url = format!("{base_url}/webtoons/{}/{}.html", manga.key, chapter.key);
-		let html = helpers::request(&url)?.html()?;
+		let html = helpers::request_with_referer(&url, &base_url)?.html()?;
 
 		let Some(imgs) = html.select("#toon_content_imgs img") else {
 			bail!("회차 이미지를 불러올 수 없습니다.");
@@ -397,12 +429,12 @@ impl Source for BlackToon {
 					return None;
 				}
 				let full_url = if clean.starts_with("http") {
-					clean.into()
+					encode_uri(clean)
 				} else {
-					format!("{}/{}", hosts.image, clean.trim_start_matches('/'))
+					encode_uri(format!("{}/{}", hosts.image, clean.trim_start_matches('/')))
 				};
 				Some(Page {
-					content: PageContent::url(encode_uri(full_url)),
+					content: PageContent::url(full_url),
 					..Default::default()
 				})
 			})
@@ -418,7 +450,7 @@ impl Source for BlackToon {
 
 impl BaseUrlProvider for BlackToon {
 	fn get_base_url(&self) -> Result<String> {
-		Ok(helpers::get_base_url())
+		Ok(String::from(&*self.current_base_url()))
 	}
 }
 
@@ -452,12 +484,11 @@ impl DeepLinkHandler for BlackToon {
 impl NotificationHandler for BlackToon {
 	fn handle_notification(&self, notification: String) {
 		if notification == "fetchLatestUrl"
-			&& let Some(final_url) = helpers::resolve_final_redirect(helpers::ENTRY_URL)
+			&& let Some(final_url) = helpers::discover_base_url()
 		{
-			helpers::set_base_url(&final_url);
-			*self.hosts.borrow_mut() = None;
-			*self.ongoing_series.borrow_mut() = None;
-			*self.completed_series.borrow_mut() = None;
+			helpers::set_base_url(final_url);
+			self.clear_content_cache();
+			*self.base_url.borrow_mut() = BaseUrlCache::default();
 		}
 	}
 }
