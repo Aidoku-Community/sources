@@ -42,7 +42,7 @@ impl Source for Manhuagui {
 		needs_chapters: bool,
 	) -> Result<Manga> {
 		if needs_details {
-			let url = format!("{}/comic/{}", settings::get_base_url(), manga.key);
+			let url = format!("{}comic/{}/", settings::get_base_url(), manga.key);
 			let html = Request::get(url)?
 				.header("Referer", settings::get_base_url())
 				.header("User-Agent", USER_AGENT)
@@ -53,7 +53,7 @@ impl Source for Manhuagui {
 		}
 
 		if needs_chapters {
-			let url = format!("{}/comic/{}", settings::get_base_url(), manga.key);
+			let url = format!("{}comic/{}/", settings::get_base_url(), manga.key);
 			let html = Request::get(url)?
 				.header("Referer", settings::get_base_url())
 				.header("User-Agent", USER_AGENT)
@@ -68,7 +68,7 @@ impl Source for Manhuagui {
 
 	fn get_page_list(&self, manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
 		let base_url = format!(
-			"{}/comic/{}/{}.html",
+			"{}comic/{}/{}.html",
 			settings::get_base_url(),
 			manga.key,
 			chapter.key

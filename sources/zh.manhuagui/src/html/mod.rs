@@ -83,7 +83,7 @@ impl MangaPage for Document {
 				cover: Some(format!("https://cf.hamreus.com/cpic/b/{}.jpg", manga_id)),
 				title,
 				url: Some(format!(
-					"{}/comic/{}",
+					"{}comic/{}/",
 					crate::settings::get_base_url(),
 					manga_id
 				)),
@@ -265,7 +265,11 @@ impl ChapterPage for Document {
 							let href = a_element
 								.attr("href")
 								.ok_or_else(|| error!("Failed to get href"))?;
-							let url = format!("{}{}", crate::settings::get_base_url(), href);
+							let url = format!(
+								"{}{}",
+								crate::settings::get_base_url(),
+								href.trim_start_matches('/')
+							);
 							let id = href.replace("/comic/", "").replace(".html", "");
 							let chapter_id = match id.split('/').next_back() {
 								Some(id) => String::from(id),
