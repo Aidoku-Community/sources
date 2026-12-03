@@ -10,7 +10,6 @@ use madara::helpers::{self as madara_helpers, ElementImageAttr};
 
 pub const BASE_URL: &str = "https://cocomic.co";
 const CDN_URL: &str = "https://cdn2.cocomic.co";
-pub const LOCK_SUFFIX: &str = "#lock";
 
 pub fn clean(text: &str) -> String {
 	text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -318,11 +317,7 @@ pub fn swimlane_latest(
 			let (_, Some(ch_path)) = parse_manga_chapter_path(&href)? else {
 				return None;
 			};
-			let key = if locked {
-				format!("{ch_path}{LOCK_SUFFIX}")
-			} else {
-				ch_path
-			};
+
 			let label = chapter.text().map(|text| clean(&text))?;
 			let date_uploaded = card
 				.select_first(".swimlane-time")
@@ -332,7 +327,7 @@ pub fn swimlane_latest(
 			Some(MangaWithChapter {
 				manga,
 				chapter: Chapter {
-					key,
+					key: ch_path,
 					chapter_number,
 					date_uploaded,
 					title: clean_chapter_title(&label, chapter_number),

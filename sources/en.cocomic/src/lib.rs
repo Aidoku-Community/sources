@@ -14,8 +14,8 @@ use aidoku::{
 	prelude::*,
 };
 use helpers::{
-	BASE_URL, LOCK_SUFFIX, append_style_list, card_manga, clean, clean_chapter_title, hero_entries,
-	image_url, is_valid_genre, listing, listing_date, parse_manga_chapter_path, swimlane_latest,
+	BASE_URL, append_style_list, card_manga, clean, clean_chapter_title, hero_entries, image_url,
+	is_valid_genre, listing, listing_date, parse_manga_chapter_path, swimlane_latest,
 	swimlane_manga,
 };
 use madara::{
@@ -151,13 +151,9 @@ impl Impl for Cocomic {
 					.or_else(|| Some(madara_helpers::parse_chapter_date(params, &date)))
 			});
 		let url = format!("{BASE_URL}{ch_path}");
-		let key = if locked {
-			format!("{ch_path}{LOCK_SUFFIX}")
-		} else {
-			ch_path
-		};
+
 		Some(Chapter {
-			key,
+			key: ch_path,
 			title: clean_chapter_title(&title_text, chapter_number),
 			chapter_number,
 			date_uploaded,
@@ -252,13 +248,10 @@ impl Impl for Cocomic {
 	}
 
 	fn get_page_list(&self, params: &Params, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		if chapter.locked || chapter.key.ends_with(LOCK_SUFFIX) {
-			bail!("This chapter is locked on Cocomic");
-		}
 		let ch_path = match parse_manga_chapter_path(&chapter.key) {
 			Some((_, Some(path))) => path,
 			_ => {
-				let raw = chapter.key.trim_end_matches(LOCK_SUFFIX).trim();
+				let raw = chapter.key.trim();
 				if raw.starts_with('/') {
 					String::from(raw)
 				} else {

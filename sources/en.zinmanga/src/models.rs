@@ -25,7 +25,7 @@ pub struct ZinChapter {
 
 impl ZinChapter {
 	pub fn into_chapter(self, base_url: &str, manga_key: &str) -> Chapter {
-		let key = format!("{manga_key}/{}", self.chapter_slug);
+		let key = format!("{}/{}", manga_key.trim_end_matches('/'), self.chapter_slug);
 		Chapter {
 			url: Some(format!("{base_url}{key}")),
 			key,
