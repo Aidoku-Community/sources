@@ -4,10 +4,43 @@ pub use decrypt::decrypt_params;
 
 use aidoku::{
 	Result,
-	alloc::{String, Vec, string::ToString},
+	alloc::{String, Vec},
 	error,
 };
 use serde::Deserialize;
+
+fn unescape_js_string(s: &str) -> String {
+	let mut out = String::with_capacity(s.len());
+	let mut chars = s.chars();
+	while let Some(c) = chars.next() {
+		if c != '\\' {
+			out.push(c);
+			continue;
+		}
+		match chars.next() {
+			Some('u') => {
+				let hex: String = chars.by_ref().take(4).collect();
+				match u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+					Some(ch) => out.push(ch),
+					None => {
+						out.push('\\');
+						out.push('u');
+						out.push_str(&hex);
+					}
+				}
+			}
+			Some('n') => out.push('\n'),
+			Some('t') => out.push('\t'),
+			Some('r') => out.push('\r'),
+			Some('b') => out.push('\u{8}'),
+			Some('f') => out.push('\u{c}'),
+			Some('v') => out.push('\u{b}'),
+			Some(other) => out.push(other),
+			None => out.push('\\'),
+		}
+	}
+	out
+}
 
 pub fn extract_params(html: &str) -> Option<String> {
 	let patterns = ["params = '", "params = \"", "params='", "params=\""];
@@ -17,7 +50,7 @@ pub fn extract_params(html: &str) -> Option<String> {
 			let quote_char = pattern.chars().last()?;
 			let sub = &html[start..];
 			if let Some(end) = sub.find(quote_char) {
-				return Some(sub[..end].to_string());
+				return Some(unescape_js_string(&sub[..end]));
 			}
 		}
 	}
