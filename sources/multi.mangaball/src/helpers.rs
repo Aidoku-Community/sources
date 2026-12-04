@@ -1,4 +1,3 @@
-use crate::api::BASE_URL;
 use aidoku::alloc::{String, Vec};
 
 // Chapters also use legacy and regional codes.
@@ -23,9 +22,10 @@ pub enum Link {
 	Chapter(String),
 }
 
-// Title URLs append a slug to the ID.
+// Title URLs append a slug to the ID. The host is skipped so links from either domain open.
 pub fn parse_link(url: &str) -> Option<Link> {
-	let path = url.trim().strip_prefix(BASE_URL)?;
+	let (_, rest) = url.trim().split_once("://")?;
+	let path = &rest[rest.find('/')?..];
 	let id = |prefix| {
 		let id = path
 			.strip_prefix(prefix)?

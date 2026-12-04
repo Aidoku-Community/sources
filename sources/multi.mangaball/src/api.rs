@@ -12,8 +12,8 @@ use aidoku::{
 };
 use serde::de::DeserializeOwned;
 
-pub const BASE_URL: &str = "https://mangaball.com";
-pub const API_URL: &str = "https://mangaball.com/api/v1";
+pub const BASE_URL: &str = "https://mangaball.net";
+pub const API_URL: &str = "https://mangaball.net/api/v1";
 
 // Sorts in `filters.json` order.
 pub const SORTS: [&str; 5] = ["lastupdate", "views", "rating", "created_at", "name"];
