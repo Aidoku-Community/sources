@@ -2,7 +2,7 @@
 use aidoku::{Source, prelude::*};
 use madara::{Impl, Madara, Params};
 
-const BASE_URL: &str = "https://flowermanga.net";
+const BASE_URL: &str = "https://flowermangas.net";
 
 struct FlowerManga;
 
@@ -31,6 +31,7 @@ impl Impl for FlowerManga {
 
 register_source!(
 	Madara<FlowerManga>,
+	ListingProvider,
 	ImageRequestProvider,
 	DeepLinkHandler,
 	Home,

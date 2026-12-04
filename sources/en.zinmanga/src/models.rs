@@ -13,6 +13,7 @@ pub struct ChaptersResponse {
 #[derive(Deserialize)]
 pub struct ChapterList {
 	pub chapters: Vec<ZinChapter>,
+	pub last_page: i32,
 }
 
 #[derive(Deserialize)]

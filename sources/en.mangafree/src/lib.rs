@@ -27,7 +27,6 @@ register_source!(
 	Madara<MangaFree>,
 	ListingProvider,
 	Home,
-	DynamicFilters,
 	DeepLinkHandler,
 	ImageRequestProvider
 );

@@ -25,7 +25,6 @@ register_source!(
 	Madara<KsGroupScans>,
 	ListingProvider,
 	Home,
-	DynamicFilters,
 	DeepLinkHandler,
 	ImageRequestProvider
 );

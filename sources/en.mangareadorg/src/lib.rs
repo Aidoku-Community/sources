@@ -22,6 +22,7 @@ impl Impl for MangaReadOrg {
 
 register_source!(
 	Madara<MangaReadOrg>,
+	ListingProvider,
 	DeepLinkHandler,
 	Home,
 	MigrationHandler

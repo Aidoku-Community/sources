@@ -102,7 +102,6 @@ register_source!(
 	Madara<ZazaManga>,
 	ListingProvider,
 	Home,
-	DynamicFilters,
 	DeepLinkHandler,
 	ImageRequestProvider
 );

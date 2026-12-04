@@ -1,6 +1,7 @@
 #![no_std]
 use aidoku::{
 	HomeLayout, Manga, Result, Source,
+	alloc::Vec,
 	imports::{net::Request, std::send_partial_result},
 	prelude::*,
 };
@@ -66,18 +67,27 @@ impl Impl for ZinManga {
 				.next()
 				.filter(|slug| !slug.is_empty())
 				.ok_or(error!("Missing manga slug"))?;
-			let response: ChaptersResponse = helpers::response(Request::get(format!(
-				"{BASE_URL}/api/comics/{slug}/chapters"
-			))?)?
-			.get_json_owned()?;
-			manga.chapters = Some(
-				response
-					.data
-					.chapters
-					.into_iter()
-					.map(|chapter| chapter.into_chapter(BASE_URL, &manga.key))
-					.collect(),
-			);
+			let mut chapters = Vec::new();
+			let mut page = 1;
+			loop {
+				// 100 is the most the API returns per page.
+				let list = helpers::response(Request::get(format!(
+					"{BASE_URL}/api/comics/{slug}/chapters?page={page}&per_page=100"
+				))?)?
+				.get_json_owned::<ChaptersResponse>()?
+				.data;
+				let done = list.chapters.is_empty() || page >= list.last_page;
+				chapters.extend(
+					list.chapters
+						.into_iter()
+						.map(|chapter| chapter.into_chapter(BASE_URL, &manga.key)),
+				);
+				if done {
+					break;
+				}
+				page += 1;
+			}
+			manga.chapters = Some(chapters);
 		}
 		Ok(manga)
 	}
@@ -87,7 +97,6 @@ register_source!(
 	Madara<ZinManga>,
 	ListingProvider,
 	Home,
-	DynamicFilters,
 	DeepLinkHandler,
 	ImageRequestProvider
 );

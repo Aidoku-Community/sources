@@ -28,7 +28,6 @@ register_source!(
 	Madara<S2Read>,
 	ListingProvider,
 	Home,
-	DynamicFilters,
 	DeepLinkHandler,
 	ImageRequestProvider
 );

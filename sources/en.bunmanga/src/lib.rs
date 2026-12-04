@@ -27,7 +27,6 @@ register_source!(
 	Madara<BunManga>,
 	ListingProvider,
 	Home,
-	DynamicFilters,
 	DeepLinkHandler,
 	ImageRequestProvider
 );

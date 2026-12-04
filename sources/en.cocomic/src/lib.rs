@@ -2,10 +2,10 @@
 mod helpers;
 
 use aidoku::{
-	Chapter, ContentRating, DeepLinkResult, Filter, HomeComponent, HomeComponentValue, HomeLayout,
-	Link, Listing, Manga, MangaPageResult, MangaStatus, MultiSelectFilter, Page, PageContent,
-	PageContext, Result, Source, Viewer,
-	alloc::{String, Vec, format, vec},
+	Chapter, ContentRating, DeepLinkResult, HomeComponent, HomeComponentValue, HomeLayout, Link,
+	Listing, Manga, MangaPageResult, MangaStatus, Page, PageContent, PageContext, Result, Source,
+	Viewer,
+	alloc::{String, Vec, format},
 	imports::{
 		html::{Document, Element},
 		net::{Request, TimeUnit, set_rate_limit},
@@ -205,57 +205,6 @@ impl Impl for Cocomic {
 		}
 	}
 
-	fn get_dynamic_filters(&self, params: &Params) -> Result<Vec<Filter>> {
-		let request = Request::get(format!("{}{}", params.base_url, params.genre_endpoint))?;
-		let html = self.modify_request(params, request)?.html()?;
-		let mut pairs: Vec<(String, String)> = Vec::new();
-		for input in html.select("input[name]").into_iter().flatten() {
-			if input.attr("name").as_deref() != Some("genre[]") {
-				continue;
-			}
-			let Some(id) = input.attr("value") else {
-				continue;
-			};
-			let Some(input_id) = input.attr("id") else {
-				continue;
-			};
-			let Some(label) = html
-				.select_first(format!("label[for='{input_id}']"))
-				.and_then(|el| el.text())
-				.map(|t| clean(&t))
-				.map(|t| String::from(t.trim_end_matches([',', ' '])))
-			else {
-				continue;
-			};
-			if id.is_empty()
-				|| !is_valid_genre(&label)
-				|| pairs.iter().any(|(seen_opt, seen_id)| {
-					seen_id == &id || seen_opt.eq_ignore_ascii_case(&label)
-				}) {
-				continue;
-			}
-			pairs.push((label, id));
-		}
-		pairs.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-		let (options, ids): (Vec<_>, Vec<_>) = pairs
-			.into_iter()
-			.map(|(opt, id)| (opt.into(), id.into()))
-			.unzip();
-		Ok(vec![
-			MultiSelectFilter {
-				id: "genre[]".into(),
-				title: Some("Genres".into()),
-				is_genre: true,
-				can_exclude: false,
-				uses_tag_style: true,
-				options,
-				ids: Some(ids),
-				..Default::default()
-			}
-			.into(),
-		])
-	}
-
 	fn get_page_list(&self, params: &Params, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
 		let ch_path = match parse_manga_chapter_path(&chapter.key) {
 			Some((_, Some(path))) => path,
@@ -427,7 +376,6 @@ register_source!(
 	Madara<Cocomic>,
 	Home,
 	ListingProvider,
-	DynamicFilters,
 	DeepLinkHandler,
 	ImageRequestProvider
 );

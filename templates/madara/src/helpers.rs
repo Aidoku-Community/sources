@@ -458,9 +458,12 @@ pub fn chapter_locked(params: &Params, row: &Element) -> bool {
 
 pub fn credits(html: &Document, selector: &str) -> Option<Vec<String>> {
 	let mut names: Vec<String> = Vec::new();
-	for name in html.select(selector)?.filter_map(|el| el.text()) {
-		if !name.is_empty() && !names.contains(&name) {
-			names.push(name);
+	for text in html.select(selector)?.filter_map(|el| el.text()) {
+		// Some sites keep every credit in one term ("Pome Plums, Hwa Yeon Jae, Monopoly").
+		for name in text.split(',').map(str::trim) {
+			if !name.is_empty() && !names.iter().any(|known| known == name) {
+				names.push(name.into());
+			}
 		}
 	}
 	(!names.is_empty()).then_some(names)

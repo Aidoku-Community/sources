@@ -28,7 +28,6 @@ register_source!(
 	Madara<MangaOwlIo>,
 	ListingProvider,
 	Home,
-	DynamicFilters,
 	DeepLinkHandler,
 	ImageRequestProvider
 );
