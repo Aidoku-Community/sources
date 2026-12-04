@@ -2,8 +2,8 @@
 	"info": {
 		"id": "multi.mangaball",
 		"name": "MangaBall",
-		"version": 1,
-		"url": "https://mangaball.com",
+		"version": 2,
+		"url": "https://mangaball.net",
 		"contentRating": 1,
 		"languages": [
 			"en",
