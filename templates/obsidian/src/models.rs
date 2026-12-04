@@ -2,9 +2,9 @@ use crate::helpers::{chapter_title, content_rating, description, names, status, 
 use aidoku::{
 	Chapter, Manga, MangaWithChapter,
 	alloc::{String, Vec, string::ToString},
+	imports::std::parse_date_with_options,
 	prelude::*,
 };
-use chrono::DateTime;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -83,10 +83,12 @@ pub struct Pick {
 	synopsis: Option<String>,
 }
 
+// Whole seconds come without a fraction.
 fn timestamp(date: Option<String>) -> Option<i64> {
-	DateTime::parse_from_rfc3339(&date?)
-		.ok()
-		.map(|date| date.timestamp())
+	let date = date?;
+	parse_date_with_options(&date, "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "en_US_POSIX", "UTC").or_else(
+		|| parse_date_with_options(&date, "yyyy-MM-dd'T'HH:mm:ssXXX", "en_US_POSIX", "UTC"),
+	)
 }
 
 impl From<Series> for Manga {
@@ -137,16 +139,16 @@ impl From<SeriesDetails> for Manga {
 }
 
 impl SeriesDetails {
-	pub fn to_details(&self, base_url: &str) -> Manga {
+	pub fn into_details(self, base_url: &str) -> Manga {
 		let tags = tags(self.series_type.as_deref(), &self.genres);
 		Manga {
-			key: self.slug.clone(),
-			title: self.title.clone(),
-			cover: self.cover.clone(),
+			url: Some(format!("{base_url}/manga/{}", self.slug)),
+			key: self.slug,
+			title: self.title,
+			cover: self.cover,
 			authors: self.author.as_deref().and_then(names),
 			artists: self.artist.as_deref().and_then(names),
 			description: self.description.as_deref().and_then(description),
-			url: Some(format!("{base_url}/manga/{}", self.slug)),
 			status: status(self.status.as_deref()),
 			content_rating: content_rating(&tags),
 			viewer: viewer(self.series_type.as_deref()),

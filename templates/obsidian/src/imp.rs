@@ -152,15 +152,15 @@ pub trait Impl {
 		needs_chapters: bool,
 	) -> Result<Manga> {
 		let slug = manga_slug(&manga.key).ok_or_else(|| error!("Invalid series key"))?;
-		let details = details(params, &slug)?.ok_or_else(|| error!("Series not found"))?;
+		let mut details = details(params, &slug)?.ok_or_else(|| error!("Series not found"))?;
+		let chapters = core::mem::take(&mut details.chapters);
 		if needs_details {
-			manga.copy_from(details.to_details(params.base_url));
+			manga.copy_from(details.into_details(params.base_url));
 		}
 		if needs_chapters {
 			let show_locked = settings::show_locked();
 			manga.chapters = Some(
-				details
-					.chapters
+				chapters
 					.into_iter()
 					.rev()
 					.filter(|chapter| show_locked || !chapter.is_locked)
