@@ -16,13 +16,6 @@
 	},
 	{
 		"type": "text",
-		"id": "author",
-		"title": "Author",
-		"placeholder": "Author",
-		"hideFromHeader": true
-	},
-	{
-		"type": "text",
 		"id": "artist",
 		"title": "Artist",
 		"placeholder": "Artist",

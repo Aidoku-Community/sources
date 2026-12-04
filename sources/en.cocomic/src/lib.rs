@@ -42,9 +42,6 @@ impl Impl for Cocomic {
 			details_title_selector: "h1.asura-series-title".into(),
 			details_cover_selector: "img.asura-poster-img".into(),
 			details_author_selector: ".asura-chip-author .author-name-text".into(),
-			details_artist_selector:
-				".asura-chip:has(.chip-label:containsOwn(Artist)) .chip-val, .artist-content > a"
-					.into(),
 			details_description_selector: ".asura-synopsis-content".into(),
 			details_tag_selector: "a.asura-genre-tag".into(),
 			details_status_selector: ".asura-badge-status".into(),
@@ -69,15 +66,27 @@ impl Impl for Cocomic {
 			.select_first(&params.details_cover_selector)
 			.and_then(|img| img.img_attr(params.use_style_images))
 			.or(manga.cover.take());
-		manga.artists = html
-			.select(&params.details_artist_selector)
-			.map(|els| {
-				els.filter_map(|span| span.text())
-					.map(|t| clean(&t))
-					.filter(|t| !t.is_empty())
-					.collect::<Vec<_>>()
-			})
-			.filter(|v| !v.is_empty());
+		// One chip can hold "Puddy, 퍼디", and the site's artist search takes a single name.
+		let mut artists = Vec::new();
+		for chip in html.select(".asura-chip").into_iter().flatten() {
+			let is_artist = chip
+				.select_first(".chip-label")
+				.and_then(|label| label.text())
+				.is_some_and(|label| label.starts_with("Artist"));
+			let Some(text) = chip
+				.select_first(".chip-val")
+				.and_then(|value| value.text())
+				.filter(|_| is_artist)
+			else {
+				continue;
+			};
+			for name in text.split(',').map(clean) {
+				if !name.is_empty() && name != "TBA" && !artists.contains(&name) {
+					artists.push(name);
+				}
+			}
+		}
+		manga.artists = (!artists.is_empty()).then_some(artists);
 		manga.authors = html
 			.select(&params.details_author_selector)
 			.map(|els| {

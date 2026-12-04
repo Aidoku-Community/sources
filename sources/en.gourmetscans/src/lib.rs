@@ -4,7 +4,7 @@ mod home;
 use aidoku::{
 	FilterValue, HomeLayout, Listing, MangaPageResult, Result, Source, Viewer,
 	alloc::{Vec, vec},
-	imports::net::Request,
+	imports::net::{Request, Response},
 	prelude::*,
 };
 use madara::{Impl, LoadMoreStrategy, Madara, Params, helpers};
@@ -66,9 +66,24 @@ impl Impl for GourmetScans {
 	}
 
 	fn get_home(&self, params: &Params) -> Result<HomeLayout> {
-		let homepage = helpers::get_html(Request::get(BASE_URL)?);
+		let homepage = self
+			.send_request(params, Request::get(BASE_URL)?)
+			.and_then(helpers::checked)
+			.and_then(|response| Ok(response.get_html()?));
 		let completed = self.completed(params, 1);
 		home::parse(params, homepage, completed)
+	}
+
+	// For a few days at a time the whole site redirects to its fundraiser.
+	fn send_request(&self, params: &Params, request: Request) -> Result<Response> {
+		let response = self.modify_request(params, request)?.send()?;
+		if response
+			.get_url()
+			.is_some_and(|url| url.starts_with("https://ko-fi.com/"))
+		{
+			bail!("Gourmet Scans is redirecting to its Ko-fi page for now; check the website");
+		}
+		Ok(response)
 	}
 }
 

@@ -1,4 +1,7 @@
-use crate::{LoadMoreStrategy, Params};
+use crate::{
+	LoadMoreStrategy, Params,
+	models::{LockData, LockScript, LockStatus},
+};
 use aidoku::{
 	FilterValue, Result,
 	alloc::{String, string::ToString, vec::Vec},
@@ -338,7 +341,10 @@ pub fn get_search_load_more_request(
 }
 
 pub fn response(request: Request) -> Result<Response> {
-	let response = request.send()?;
+	checked(request.send()?)
+}
+
+pub fn checked(response: Response) -> Result<Response> {
 	let status = response.status_code();
 	if !(200..300).contains(&status) {
 		bail!("HTTP {status}");
@@ -348,6 +354,55 @@ pub fn response(request: Request) -> Result<Response> {
 
 pub fn get_html(request: Request) -> Result<Document> {
 	Ok(response(request)?.get_html()?)
+}
+
+// The chapter lock plugin marks nothing in the chapter list; the series page asks it instead.
+pub fn plugin_locked_slugs(params: &Params, html: &Document) -> Vec<String> {
+	let Some(manga_id) = html
+		.select_first("script#mhcl-frontend-js-extra")
+		.and_then(|script| script.html())
+		.and_then(|data| {
+			let json = data.get(data.find('{')?..=data.rfind('}')?)?;
+			serde_json::from_str::<LockScript>(json).ok()
+		})
+		.map(|script| script.manga_id)
+	else {
+		return Vec::new();
+	};
+	Request::post(format!("{}/wp-admin/admin-ajax.php", params.base_url))
+		.ok()
+		.map(|request| {
+			request
+				.body(format!("action=mhcl_frontend_status&manga_id={manga_id}"))
+				.header("Content-Type", "application/x-www-form-urlencoded")
+		})
+		.and_then(|request| request.json_owned::<LockStatus>().ok())
+		.map(|status| {
+			let LockData {
+				locked,
+				unlocked,
+				mut url_map,
+			} = status.data;
+			locked
+				.into_iter()
+				.filter(|id| !unlocked.contains(id))
+				.filter_map(|id| url_map.remove(&id.to_string()))
+				.map(|url| chapter_slug(&url))
+				.collect()
+		})
+		.unwrap_or_default()
+}
+
+// The lock plugin matches chapters by the last path segment, ignoring case, query and fragment.
+pub fn chapter_slug(url: &str) -> String {
+	url.split(['?', '#'])
+		.next()
+		.unwrap_or_default()
+		.trim_end_matches('/')
+		.rsplit('/')
+		.next()
+		.unwrap_or_default()
+		.to_lowercase()
 }
 
 // A new chapter's date is only the `c-new-tag` title ("1 day ago"); older ones are text.

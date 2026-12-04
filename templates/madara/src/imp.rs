@@ -14,7 +14,7 @@ use aidoku::{
 	helpers::string::StripPrefixOrSelf,
 	imports::{
 		html::{Document, Element},
-		net::Request,
+		net::{Request, Response},
 		std::send_partial_result,
 	},
 	prelude::*,
@@ -38,7 +38,7 @@ pub trait Impl {
 		} else {
 			helpers::get_search_request(params, query, page, filters)?
 		};
-		let html = helpers::get_html(self.modify_request(params, request)?)?;
+		let html = helpers::checked(self.send_request(params, request)?)?.get_html()?;
 
 		helpers::detect_load_more(params, &html);
 
@@ -87,7 +87,7 @@ pub trait Impl {
 		needs_chapters: bool,
 	) -> Result<Manga> {
 		let url = format!("{}{}", params.base_url, manga.key);
-		let html = helpers::get_html(self.modify_request(params, Request::get(&url)?)?)?;
+		let html = helpers::checked(self.send_request(params, Request::get(&url)?)?)?.get_html()?;
 
 		if needs_details {
 			self.apply_manga_details(params, &mut manga, &html, &url);
@@ -114,19 +114,24 @@ pub trait Impl {
 				if needs_details {
 					send_partial_result(&manga);
 				}
-				let html = helpers::get_html(
-					self.modify_request(params, request)?
-						.header("Referer", &format!("{}/", params.base_url))
-						.header("X-Requested-With", "XMLHttpRequest"),
-				)?;
+				let request = request
+					.header("Referer", &format!("{}/", params.base_url))
+					.header("X-Requested-With", "XMLHttpRequest");
+				let html = helpers::checked(self.send_request(params, request)?)?.get_html()?;
 				chapter_elements = html
 					.select(&params.chapter_selector)
 					.ok_or(error!("Invalid chapter selector"))?;
 			}
 			let show_locked = settings::show_locked();
+			let plugin_locked = helpers::plugin_locked_slugs(params, &html);
 			manga.chapters = Some(
 				chapter_elements
 					.filter_map(|el| self.parse_chapter_element(params, el))
+					.map(|mut chapter| {
+						chapter.locked |=
+							plugin_locked.contains(&helpers::chapter_slug(&chapter.key));
+						chapter
+					})
 					.filter(|chapter| show_locked || !chapter.locked)
 					.collect(),
 			);
@@ -319,7 +324,7 @@ pub trait Impl {
 			"{}{}{}",
 			params.base_url, chapter.key, params.chapter_url_suffix
 		);
-		let response = self.modify_request(params, Request::get(&url)?)?.send()?;
+		let response = self.send_request(params, Request::get(&url)?)?;
 		let status = response.status_code();
 		let html = response.get_html()?;
 		// A locked chapter answers with its password form, under a 403 on some sites.
@@ -460,8 +465,8 @@ pub trait Impl {
 	}
 
 	fn get_home(&self, params: &Params) -> Result<HomeLayout> {
-		let html =
-			helpers::get_html(self.modify_request(params, Request::get(&params.base_url)?)?)?;
+		let response = self.send_request(params, Request::get(&params.base_url)?)?;
+		let html = helpers::checked(response)?.get_html()?;
 		let layout = home::parse(params, &html);
 		if layout.components.is_empty() {
 			bail!("The home page had no sections");
@@ -471,7 +476,7 @@ pub trait Impl {
 
 	fn get_dynamic_filters(&self, params: &Params) -> Result<Vec<Filter>> {
 		let request = Request::get(format!("{}{}", params.base_url, params.genre_endpoint))?;
-		let html = helpers::get_html(self.modify_request(params, request)?)?;
+		let html = helpers::checked(self.send_request(params, request)?)?.get_html()?;
 
 		let (options, ids) = html
 			.select_first("div.checkbox-group")
@@ -563,5 +568,11 @@ pub trait Impl {
 
 	fn modify_request(&self, _params: &Params, request: Request) -> Result<Request> {
 		Ok(request)
+	}
+
+	// Every page request goes through here, so a source can reject a response the site
+	// answers in place of the page it asked for.
+	fn send_request(&self, params: &Params, request: Request) -> Result<Response> {
+		Ok(self.modify_request(params, request)?.send()?)
 	}
 }
