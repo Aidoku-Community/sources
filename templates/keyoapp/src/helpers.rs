@@ -162,7 +162,7 @@ pub fn status(text: &str) -> MangaStatus {
 		"ongoing" => MangaStatus::Ongoing,
 		"completed" => MangaStatus::Completed,
 		"dropped" => MangaStatus::Cancelled,
-		"hiatus" | "paused" => MangaStatus::Hiatus,
+		"hiatus" | "paused" | "on hold" => MangaStatus::Hiatus,
 		_ => MangaStatus::Unknown,
 	}
 }
@@ -199,6 +199,12 @@ pub fn chapter_date(text: &str) -> Option<i64> {
 		60 * 60
 	} else if unit.starts_with('d') {
 		24 * 60 * 60
+	} else if unit.starts_with('w') {
+		7 * 24 * 60 * 60
+	} else if unit.starts_with("mo") {
+		30 * 24 * 60 * 60
+	} else if unit.starts_with('y') {
+		365 * 24 * 60 * 60
 	} else {
 		return None;
 	};
@@ -399,6 +405,34 @@ pub fn credits(html: &Document, role: &str) -> Option<Vec<String>> {
 		.filter_map(|person| person.select_first(".truncate")?.text())
 		.collect();
 	names(&people.join(","))
+}
+
+// Livewire lists link absolutely and chapter pages relatively
+pub fn livewire_path(href: &str, base_url: &str) -> String {
+	let path = href.strip_prefix_or_self(base_url);
+	path.split(['?', '#'])
+		.next()
+		.unwrap_or_default()
+		.trim_end_matches('/')
+		.into()
+}
+
+// Livewire cards link cover and title; only the cover link has an image
+pub fn manga_from_cover_link(link: &Element, base_url: &str) -> Option<Manga> {
+	let key = livewire_path(&link.attr("href")?, base_url);
+	if !key.starts_with("/series/") {
+		return None;
+	}
+	Some(Manga {
+		cover: Some(link.select_first("img")?.attr("src")?),
+		key,
+		title: link
+			.attr("title")
+			.filter(|title| !title.trim().is_empty())?
+			.trim()
+			.into(),
+		..Default::default()
+	})
 }
 
 pub fn manga_from_card(card: &Element, base_url: &str) -> Option<Manga> {

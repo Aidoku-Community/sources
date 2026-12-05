@@ -1,0 +1,32 @@
+[
+	{
+		"type": "group",
+		"title": "Home",
+		"items": [
+			{
+				"type": "switch",
+				"key": "showAdult",
+				"title": "Show Adult Section",
+				"default": false,
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Chapters",
+		"items": [
+			{
+				"type": "switch",
+				"key": "showLocked",
+				"title": "Show Locked Chapters",
+				"default": false,
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	}
+]

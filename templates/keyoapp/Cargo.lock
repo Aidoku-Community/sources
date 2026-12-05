@@ -159,6 +159,7 @@ dependencies = [
  "aidoku-test",
  "base64",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
