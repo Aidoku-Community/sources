@@ -9,8 +9,10 @@ mod helpers;
 pub mod home;
 mod imp;
 mod models;
+mod settings;
 mod v2;
 
+pub use home::{Feed, Layout, Section};
 pub use imp::Impl;
 pub use v2::ImplV2;
 
@@ -18,6 +20,8 @@ pub use v2::ImplV2;
 pub struct Params {
 	pub base_url: Cow<'static, str>,
 	pub hidden_rows: &'static [&'static str],
+	// The V2 home, in order
+	pub home_rows: &'static [Section],
 }
 
 pub struct Keyoapp<T: Impl> {
