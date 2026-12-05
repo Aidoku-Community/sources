@@ -1,24 +1,53 @@
 [
 	{
-		"type": "multi-select",
+		"type": "sort",
+		"id": "sort",
+		"title": "Sort",
+		"canAscend": false,
+		"options": [
+			"Latest",
+			"Trending",
+			"Popular",
+			"Most Viewed",
+			"Top Rated",
+			"A–Z",
+			"Z–A"
+		]
+	},
+	{
+		"type": "select",
 		"id": "type",
 		"title": "Type",
-		"canExclude": false,
 		"options": [
+			"All",
 			"Manhwa",
 			"Manhua",
-			"Manga",
 			"Mangatoon",
-			"Novel",
-			"Comic"
+			"Manga",
+			"Novel"
 		],
 		"ids": [
+			"",
 			"manhwa",
 			"manhua",
-			"manga",
 			"mangatoon",
-			"novel",
-			"comic"
+			"manga",
+			"novel"
+		]
+	},
+	{
+		"type": "select",
+		"id": "status",
+		"title": "Status",
+		"options": [
+			"All",
+			"Ongoing",
+			"Completed"
+		],
+		"ids": [
+			"",
+			"ongoing",
+			"completed"
 		]
 	},
 	{
@@ -33,8 +62,9 @@
 			"Aliens",
 			"Apocalypse",
 			"Beast",
-			"Broadcast jockey",
+			"Broadcast Jockey",
 			"Business",
+			"Chaebol",
 			"Comedy",
 			"Cooking",
 			"Crime",
@@ -49,13 +79,13 @@
 			"Ecchi",
 			"Fantasy",
 			"Fighting",
-			"Future humans",
+			"Future Humans",
 			"Game",
 			"Games",
 			"Gaming",
 			"Gang",
 			"Gangs",
-			"Genius mc",
+			"Genius MC",
 			"Gods",
 			"Harem",
 			"Heroes",
@@ -73,13 +103,13 @@
 			"Mafia",
 			"Magic",
 			"Manga",
-			"Martial arts",
+			"Martial Arts",
 			"Mature",
 			"Medical",
 			"Medieval",
 			"Modern",
 			"Monster",
-			"Monster girls",
+			"Monster Girls",
 			"Monsters",
 			"Murim",
 			"Mystery",
@@ -88,19 +118,19 @@
 			"Noble",
 			"Noir",
 			"Novel",
-			"Office politics",
-			"Office worker",
-			"Office workers",
+			"Office Politics",
+			"Office Worker",
+			"Office Workers",
 			"Overpowered",
 			"Political",
-			"Post apocalyptic",
+			"Post Apocalyptic",
 			"Psychological",
 			"Regression",
 			"Reincarnation",
 			"Returner",
 			"Revenge",
 			"Romance",
-			"School life",
+			"School Life",
 			"Sci-fi",
 			"Seinen",
 			"Shojo",
@@ -108,7 +138,7 @@
 			"Shounen",
 			"Showbiz",
 			"Showbizz",
-			"Slice of life",
+			"Slice Of Life",
 			"Slime",
 			"Space",
 			"Sports",
@@ -119,20 +149,17 @@
 			"Teacher",
 			"Technology",
 			"Thriller",
-			"Time travel",
-			"Time-travel",
+			"Time Travel",
 			"Transmigration",
 			"Villain",
 			"Villains",
 			"Violence",
-			"Virtual reality",
+			"Virtual Reality",
 			"War",
-			"Weak to strong",
+			"Weak To Strong",
 			"Wuxia",
 			"Zombie",
-			"Zombies",
-			"검은머리 미군 대원수",
-			"신입사원이 이렇게 일을 잘했다고?"
+			"Zombies"
 		],
 		"ids": [
 			"action",
@@ -142,6 +169,7 @@
 			"beast",
 			"broadcast jockey",
 			"business",
+			"chaebol",
 			"comedy",
 			"cooking",
 			"crime",
@@ -227,7 +255,6 @@
 			"technology",
 			"thriller",
 			"time travel",
-			"time-travel",
 			"transmigration",
 			"villain",
 			"villains",
@@ -237,27 +264,7 @@
 			"weak to strong",
 			"wuxia",
 			"zombie",
-			"zombies",
-			"검은머리 미군 대원수",
-			"신입사원이 이렇게 일을 잘했다고?"
-		]
-	},
-	{
-		"type": "multi-select",
-		"id": "status",
-		"title": "Status",
-		"canExclude": false,
-		"options": [
-			"Ongoing",
-			"Completed",
-			"Dropped",
-			"Hiatus"
-		],
-		"ids": [
-			"ongoing",
-			"completed",
-			"dropped",
-			"hiatus"
+			"zombies"
 		]
 	}
 ]
