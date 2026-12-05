@@ -344,6 +344,36 @@ pub fn response(request: Request) -> Result<Response> {
 	checked(request.send()?)
 }
 
+// The ajax navigation stays on the last page, so a page stating its result count decides
+pub fn has_next_page(params: &Params, html: &Document, page: i32) -> bool {
+	let total = html
+		.select_first(".c-blog__heading .h4")
+		.and_then(|heading| heading.text())
+		.filter(|heading| heading.contains("result"))
+		.and_then(|heading| {
+			let count = heading.trim_start_matches(|c: char| !c.is_ascii_digit());
+			let end = count
+				.find(|c: char| !c.is_ascii_digit() && c != ',')
+				.unwrap_or(count.len());
+			count[..end].replace(',', "").parse::<i32>().ok()
+		});
+	let per_page = html.select("script").and_then(|scripts| {
+		scripts
+			.filter_map(|script| script.data().or_else(|| script.html()))
+			.find_map(|data| {
+				let (_, value) = data.split_once("\"posts_per_page\":")?;
+				let end = value
+					.find(|c: char| !c.is_ascii_digit())
+					.unwrap_or(value.len());
+				value[..end].parse::<i32>().ok().filter(|&n| n > 0)
+			})
+	});
+	match total.zip(per_page) {
+		Some((total, per_page)) => page * per_page < total,
+		None => html.select_first(&params.next_page_selector).is_some(),
+	}
+}
+
 pub fn checked(response: Response) -> Result<Response> {
 	let status = response.status_code();
 	if !(200..300).contains(&status) {

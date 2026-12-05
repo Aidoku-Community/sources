@@ -50,7 +50,7 @@ pub trait Impl {
 						.collect()
 				})
 				.unwrap_or_default(),
-			has_next_page: html.select_first(&params.next_page_selector).is_some(),
+			has_next_page: helpers::has_next_page(params, &html, page),
 		})
 	}
 
