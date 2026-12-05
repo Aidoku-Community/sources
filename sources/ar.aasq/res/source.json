@@ -2,10 +2,12 @@
 	"info": {
 		"id": "ar.aasq",
 		"name": "3asq",
-		"version": 2,
+		"version": 3,
 		"url": "https://3asq.online",
 		"contentRating": 0,
-		"languages": ["ar"],
-		"minAppVersion": "0.7.1"
+		"languages": [
+			"ar"
+		],
+		"minAppVersion": "0.8.3"
 	}
 }
