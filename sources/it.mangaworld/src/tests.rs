@@ -35,6 +35,9 @@ fn search_details_chapters_and_reader() {
 		.get_manga_update(manga, true, true)
 		.expect("details and chapters request should succeed");
 	assert!(!manga.title.is_empty());
+	let description = manga.description.as_deref().expect("missing synopsis");
+	assert!(!description.starts_with("Anno di uscita:"));
+	assert!(description.ends_with("Anno di uscita: 1997"));
 	assert!(manga.cover.is_some(), "missing cover");
 	let chapter = manga
 		.chapters
@@ -43,6 +46,7 @@ fn search_details_chapters_and_reader() {
 		.into_iter()
 		.next()
 		.expect("chapter list is empty");
+	assert!(chapter.key.starts_with("/manga/"));
 	let pages = source
 		.get_page_list(manga, chapter)
 		.expect("reader request should succeed");
@@ -79,4 +83,3 @@ fn home_returns_sections() {
 	};
 	assert!(!entries.is_empty(), "latest section is empty");
 }
-

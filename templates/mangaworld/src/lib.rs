@@ -66,7 +66,7 @@ impl<T: Impl> DeepLinkHandler for MangaWorldTemplate<T> {
 
 impl<T: Impl> ListingProvider for MangaWorldTemplate<T> {
 	fn get_manga_list(&self, listing: Listing, page: i32) -> Result<MangaPageResult> {
-		self.inner.get_manga_list(&self.params, listing, page)
+		self.inner.get_manga_list(&self.params, &listing, page)
 	}
 }
 

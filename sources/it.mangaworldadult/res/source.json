@@ -2,8 +2,8 @@
 	"info": {
 		"id": "it.mangaworldadult",
 		"name": "MangaWorldAdult",
-		"version": 4,
-		"url": "https://www.mangaworldadult.net",
+		"version": 5,
+		"url": "https://www.mangaworldadult.org",
 		"contentRating": 2,
 		"languages": ["it"],
 		"minAppVersion": "0.7.1"

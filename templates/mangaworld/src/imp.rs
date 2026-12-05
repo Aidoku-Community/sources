@@ -4,8 +4,9 @@ use aidoku::{
 	HomeLayout, Link, Listing, Manga, MangaPageResult, MangaStatus, Page, PageContent, PageContext,
 	Result, Viewer,
 	alloc::{String, Vec, string::ToString, vec},
-	helpers::{string::StripPrefixOrSelf, uri::QueryParameters},
+	helpers::uri::QueryParameters,
 	imports::{
+		html::Document,
 		net::Request,
 		std::{current_date, parse_date_with_options, send_partial_result},
 	},
@@ -71,35 +72,33 @@ pub trait Impl {
 	fn get_manga_list(
 		&self,
 		params: &Params,
-		listing: Listing,
+		listing: &Listing,
 		page: i32,
 	) -> Result<MangaPageResult> {
-		let path = match listing.id.as_str() {
-			"latest" => format!("/?page={page}"),
-			"new" => format!("/archive?sort=newest&page={page}"),
-			"popular" => format!("/archive?sort=most_read&page={page}"),
-			"rated" => format!("/archive?sort=top_rated&page={page}"),
-			_ => bail!("Unknown listing"),
-		};
-		self.parse_manga_page(params, format!("{}{path}", params.base_url))
+		self.parse_manga_page(params, listing_url(params, &listing.id, page)?)
 	}
 
 	fn get_home(&self, params: &Params) -> Result<HomeLayout> {
-		let mut components = Vec::new();
-		for (id, title) in [
+		let sections = [
 			("latest", "Ultimi aggiornamenti"),
 			("new", "Nuovi manga"),
 			("popular", "Più letti"),
 			("rated", "Più votati"),
-		] {
+		];
+		let requests = sections
+			.iter()
+			.map(|(id, _)| Ok(Request::get(listing_url(params, id, 1)?)?))
+			.collect::<Result<Vec<_>>>()?;
+		let mut components = Vec::new();
+		for ((id, title), response) in sections.into_iter().zip(Request::send_all(requests)) {
 			let listing = Listing {
 				id: id.into(),
 				name: title.into(),
 				..Default::default()
 			};
-			let result = match self.get_manga_list(params, listing.clone(), 1) {
-				Ok(result) => result,
-				Err(err) if id == "latest" => return Err(err),
+			let result = match response.and_then(|response| response.get_html()) {
+				Ok(html) => parse_manga_document(params, &html),
+				Err(err) if id == "latest" => return Err(err.into()),
 				Err(_) => continue,
 			};
 			if result.entries.is_empty() {
@@ -145,39 +144,7 @@ pub trait Impl {
 	fn parse_manga_page(&self, params: &Params, url: String) -> Result<MangaPageResult> {
 		let html = Request::get(url)?.html()?;
 
-		let entries = html
-			.select(".archive-grid .archive-card, article.card, div.comics-grid .entry")
-			.map(|els| {
-				els.filter_map(|el| {
-					let link = el
-						.select_first(".card-title a")
-						.or_else(|| el.select_first("a"))?;
-					Some(Manga {
-						key: link
-							.attr("abs:href")?
-							.strip_prefix_or_self(&params.base_url)
-							.trim_end_matches("/")
-							.into(),
-						title: link
-							.attr("title")
-							.filter(|s| !s.is_empty())
-							.or_else(|| link.text())?,
-						cover: el
-							.select_first(".card-cover img, a.thumb img")
-							.and_then(|img| img.attr("abs:src")),
-						..Default::default()
-					})
-				})
-				.collect::<Vec<_>>()
-			})
-			.unwrap_or_default();
-		let has_next_page = html.select_first(".pager a[rel=next]").is_some()
-			|| (html.select_first("div.comics-grid").is_some() && entries.len() == 16);
-
-		Ok(MangaPageResult {
-			entries,
-			has_next_page,
-		})
+		Ok(parse_manga_document(params, &html))
 	}
 
 	fn get_manga_update(
@@ -212,12 +179,7 @@ pub trait Impl {
 				.and_then(|el| el.text())
 				.map(|s| vec![s]);
 			let mut description = String::new();
-			if let Some(year) = info_element
-				.select_first("a[href*='year=']")
-				.and_then(|el| el.text())
-			{
-				description.push_str(&format!("Anno di uscita: {year}\n\n"));
-			}
+
 			if let Some(plot) = html
 				.select_first(".manga-plot, div#noidungm")
 				.and_then(|div| div.text())
@@ -228,7 +190,19 @@ pub trait Impl {
 				.select_first(".manga-alt")
 				.and_then(|el| el.text())
 			{
-				description.push_str(&format!("\n\n{alternative}"));
+				if !description.is_empty() {
+					description.push_str("\n\n");
+				}
+				description.push_str(&alternative);
+			}
+			if let Some(year) = info_element
+				.select_first("a[href*='year=']")
+				.and_then(|el| el.text())
+			{
+				if !description.is_empty() {
+					description.push_str("\n\n");
+				}
+				description.push_str(&format!("Anno di uscita: {year}"));
 			}
 			manga.description = (!description.is_empty()).then_some(description);
 			manga.url = Some(manga_url.clone());
@@ -242,7 +216,7 @@ pub trait Impl {
 					"in corso" => MangaStatus::Ongoing,
 					"finito" => MangaStatus::Completed,
 					"in pausa" => MangaStatus::Hiatus,
-					"cancellato" => MangaStatus::Cancelled,
+					"cancellato" | "droppato" => MangaStatus::Cancelled,
 					_ => MangaStatus::Unknown,
 				})
 				.unwrap_or_default();
@@ -290,7 +264,7 @@ pub trait Impl {
 						let title = el.select_first(".ch-name, span.d-inline-block")?.text()?;
 						let chapter_number = get_chapter_number(&title);
 						Some(Chapter {
-							key: url.strip_prefix_or_self(&params.base_url).into(),
+							key: manga_path(params, &url)?.into(),
 							title: if chapter_number.is_some()
 								&& title.to_lowercase().starts_with("capitolo ")
 								&& title.split_whitespace().count() == 2
@@ -388,6 +362,56 @@ pub trait Impl {
 			// ex: https://www.mangaworld.me/manga/2980/babylon-made-wa-nan-kounen/read/64a7eab08c9c4e3f780c5932/1
 			Ok(None)
 		}
+	}
+}
+
+fn listing_url(params: &Params, id: &str, page: i32) -> Result<String> {
+	let path = match id {
+		"latest" => format!("/?page={page}"),
+		"new" => format!("/archive?sort=newest&page={page}"),
+		"popular" => format!("/archive?sort=most_read&page={page}"),
+		"rated" => format!("/archive?sort=top_rated&page={page}"),
+		_ => bail!("Unknown listing"),
+	};
+	Ok(format!("{}{path}", params.base_url))
+}
+
+fn manga_path<'a>(params: &Params, href: &'a str) -> Option<&'a str> {
+	let path = href.strip_prefix(params.base_url.as_ref())?;
+	path.starts_with("/manga/").then_some(path)
+}
+
+fn parse_manga_document(params: &Params, html: &Document) -> MangaPageResult {
+	let entries = html
+		.select(".archive-grid .archive-card, article.card, div.comics-grid .entry")
+		.map(|els| {
+			els.filter_map(|el| {
+				let link = el
+					.select_first(".card-title a")
+					.or_else(|| el.select_first("a"))?;
+				Some(Manga {
+					key: manga_path(params, &link.attr("abs:href")?)?
+						.trim_end_matches('/')
+						.into(),
+					title: link
+						.attr("title")
+						.filter(|s| !s.is_empty())
+						.or_else(|| link.text())?,
+					cover: el
+						.select_first(".card-cover img, a.thumb img")
+						.and_then(|img| img.attr("abs:src")),
+					..Default::default()
+				})
+			})
+			.collect::<Vec<_>>()
+		})
+		.unwrap_or_default();
+	let has_next_page = html.select_first(".pager a[rel=next]").is_some()
+		|| (html.select_first("div.comics-grid").is_some() && entries.len() == 16);
+
+	MangaPageResult {
+		entries,
+		has_next_page,
 	}
 }
 

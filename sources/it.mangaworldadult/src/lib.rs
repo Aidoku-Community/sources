@@ -2,7 +2,7 @@
 use aidoku::{Source, prelude::*};
 use mangaworld_template::{Impl, MangaWorldTemplate, Params};
 
-const BASE_URL: &str = "https://www.mangaworldadult.net";
+const BASE_URL: &str = "https://www.mangaworldadult.org";
 
 struct MangaWorldAdult;
 
@@ -19,3 +19,6 @@ impl Impl for MangaWorldAdult {
 }
 
 register_source!(MangaWorldTemplate<MangaWorldAdult>, DeepLinkHandler);
+
+#[cfg(test)]
+mod tests;
