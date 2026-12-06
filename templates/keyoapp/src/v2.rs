@@ -113,13 +113,13 @@ pub trait ImplV2 {
 			manga.description = html
 				.select_first("#series-desc")
 				.and_then(|description| description.text())
-				.map(|description| description.trim().escape_markdown())
+				.map(|description| description.escape_markdown())
 				.filter(|description| !description.is_empty());
 			manga.authors = html
 				.select_first("p.l2-by")
 				.and_then(|by| by.text())
-				.filter(|by| by.trim() != "By")
-				.and_then(|by| names(by.trim().trim_start_matches("By ")))
+				.filter(|by| by != "By")
+				.and_then(|by| names(by.trim_start_matches("By ")))
 				.or_else(|| labelled_block(&html, "Author").and_then(|author| names(&author)))
 				.or_else(|| credits(&html, "Author"));
 			manga.artists = labelled_block(&html, "Artist")

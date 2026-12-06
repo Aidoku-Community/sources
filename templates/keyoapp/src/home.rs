@@ -8,7 +8,7 @@ use crate::{
 };
 use aidoku::{
 	Chapter, HomeComponent, HomeComponentValue, HomeLayout, Link, Manga, MangaWithChapter,
-	alloc::{String, Vec, string::ToString},
+	alloc::{String, Vec},
 	helpers::string::StripPrefixOrSelf,
 	imports::{
 		html::{Document, Element},
@@ -171,7 +171,6 @@ pub fn parse_home_v2(params: &Params, html: &Document) -> HomeLayout {
 		let Some(title) = section
 			.select_first("h2")
 			.and_then(|heading| heading.text())
-			.map(|title| title.trim().to_string())
 		else {
 			continue;
 		};
@@ -297,7 +296,7 @@ fn v2_section(html: &Document, heading: &str) -> Option<Element> {
 		section
 			.select_first("h2")
 			.and_then(|title| title.text())
-			.is_some_and(|title| title.trim().eq_ignore_ascii_case(heading))
+			.is_some_and(|title| title.eq_ignore_ascii_case(heading))
 	})?;
 	section_cards(html, section)
 }
@@ -338,8 +337,7 @@ fn big_card(card: &Element, base_url: &str) -> Option<Manga> {
 	manga.description = card
 		.select_first("p")
 		.and_then(|description| description.text())
-		.map(|description| description.trim().into())
-		.filter(|description: &String| !description.is_empty());
+		.filter(|description| !description.is_empty());
 	let labels: Vec<String> = match card
 		.select_first(".slider6-meta")
 		.and_then(|meta| meta.text())
@@ -361,7 +359,7 @@ fn big_card(card: &Element, base_url: &str) -> Option<Manga> {
 		.flatten()
 		.find_map(|row| {
 			let mut cells = row.children();
-			if cells.next()?.text()?.trim() != "Author:" {
+			if cells.next()?.text()? != "Author:" {
 				return None;
 			}
 			cells.next()?.text()
@@ -395,7 +393,7 @@ pub fn parse_home_livewire(
 					let heading = html.select("h2")?.find(|heading| {
 						heading
 							.text()
-							.is_some_and(|text| text.trim().eq_ignore_ascii_case(name))
+							.is_some_and(|text| text.eq_ignore_ascii_case(name))
 					})?;
 					let section = section(&heading, "a[href*='/series/']")?;
 					if matches!(layout, Layout::Chapters) {
@@ -563,7 +561,7 @@ fn recent_chapter(card: &Element, base_url: &str, show_locked: bool) -> Option<M
 	Some(MangaWithChapter {
 		manga: Manga {
 			key: series.attr("href")?.strip_prefix_or_self(base_url).into(),
-			title: series.text()?.trim().into(),
+			title: series.text()?,
 			cover: card
 				.select_first("img")
 				.and_then(|image| image.attr("data-src")),

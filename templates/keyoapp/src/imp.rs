@@ -131,7 +131,7 @@ pub trait Impl {
 		let Some(title) = html
 			.select_first("div.grid > h1")
 			.and_then(|h1| h1.text())
-			.filter(|title| !title.trim().is_empty())
+			.filter(|title| !title.is_empty())
 		else {
 			log_response(&response, &url);
 			bail!("Series not found");
@@ -146,7 +146,7 @@ pub trait Impl {
 			manga.description = html
 				.select_first("#expand_content, div.overflow-hidden > p[style*='white-space']")
 				.and_then(|description| description.text())
-				.map(|description| description.trim().escape_markdown())
+				.map(|description| description.escape_markdown())
 				.filter(|description| !description.is_empty());
 			manga.authors = labelled(&html, "Author").and_then(|author| names(&author));
 			manga.artists = labelled(&html, "Artist").and_then(|artist| names(&artist));

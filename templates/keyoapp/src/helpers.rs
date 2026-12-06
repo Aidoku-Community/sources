@@ -1,6 +1,6 @@
 use aidoku::{
 	Chapter, ContentRating, Manga, MangaStatus, Result, Viewer,
-	alloc::{String, Vec, string::ToString},
+	alloc::{String, Vec},
 	helpers::string::StripPrefixOrSelf,
 	imports::{
 		html::{Document, Element, Kind},
@@ -88,14 +88,10 @@ pub fn labelled(html: &Document, label: &str) -> Option<String> {
 	html.select("div.grid")?.find_map(|block| {
 		let mut children = block.children();
 		let name = children.next()?.select_first("span")?.text()?;
-		if name.trim() != label {
+		if name != label {
 			return None;
 		}
-		children
-			.next()?
-			.text()
-			.map(|text| text.trim().to_string())
-			.filter(|text| !text.is_empty())
+		children.next()?.text().filter(|text| !text.is_empty())
 	})
 }
 
@@ -364,9 +360,7 @@ pub fn manga_from_page(html: &Document) -> Option<Manga> {
 			.select_first("h1.l2-title")
 			.or_else(|| html.select_first("h1"))?
 			.text()
-			.filter(|title| !title.trim().is_empty())?
-			.trim()
-			.into(),
+			.filter(|title| !title.is_empty())?,
 		cover: html
 			.select_first(".l2-poster img")
 			.and_then(|image| image.attr("data-src"))
@@ -381,13 +375,12 @@ pub fn manga_from_page(html: &Document) -> Option<Manga> {
 pub fn labelled_block(html: &Document, label: &str) -> Option<String> {
 	html.select("div.bg-surface.rounded-lg")?.find_map(|block| {
 		let name = block.select_first(".text-xs")?.text()?;
-		if name.trim() != label {
+		if name != label {
 			return None;
 		}
 		block
 			.select_first("span.text-sm")?
 			.text()
-			.map(|value| value.trim().to_string())
 			.filter(|value| !value.is_empty())
 	})
 }
