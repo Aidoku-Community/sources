@@ -177,7 +177,6 @@ pub fn parse_recent_chapters(html: &Document) -> Vec<(Manga, Chapter)> {
 					date_uploaded: link
 						.select_first("[data-ts]")
 						.and_then(|date| parse_site_date(&date.attr("data-ts")?)),
-					url: Some(chapter_url(&key)),
 					key,
 					..Default::default()
 				};
@@ -188,11 +187,9 @@ pub fn parse_recent_chapters(html: &Document) -> Vec<(Manga, Chapter)> {
 		.unwrap_or_default()
 }
 
-/// Dates look like `2026-10-22T20:11:56.921Z`, always in UTC. The milliseconds
-/// are dropped.
+/// Dates look like `2026-10-22T20:11:56.921Z`.
 fn parse_site_date(date: &str) -> Option<i64> {
-	let date = date.get(..19)?.replacen('T', " ", 1);
-	parse_date(date, "yyyy-MM-dd HH:mm:ss")
+	parse_date(date, "yyyy-MM-dd'T'HH:mm:ss.SSSXXXXX")
 }
 
 /// Splits `Capítulo 12.5: Epílogo` (or `Cap. 12.5`) into the number and the
@@ -315,12 +312,12 @@ pub fn parse_manga_details(html: &Document, manga: &mut Manga) {
 	// Several groups are listed in a dropdown, a single one is a plain link.
 	// Other group links further down belong to other series.
 	if authors.is_empty() {
-		authors = match html.select("#groups-dropdown-panel a[href^='/groups/']") {
+		authors = match html.select("#groups-dropdown-panel a[href*='/groups/']") {
 			Some(links) if !links.is_empty() => {
 				links.filter_map(|link| group_name(&link)).collect()
 			}
 			_ => html
-				.select_first(".comic-page-wrap a[href^='/groups/']")
+				.select_first(".comic-page-wrap a[href*='/groups/']")
 				.and_then(|link| group_name(&link))
 				.into_iter()
 				.collect(),
@@ -368,10 +365,12 @@ fn capitalize(text: &str) -> String {
 fn group_name(link: &Element) -> Option<String> {
 	let text = link.text()?;
 	let name = match link.select_first("div").and_then(|avatar| avatar.text()) {
-		Some(initial) => text.strip_prefix(initial.as_str()).unwrap_or(&text).trim(),
-		None => text.trim(),
+		Some(initial) => text
+			.strip_prefix(initial.as_str())
+			.map_or(text.as_str(), str::trim_start),
+		None => &text,
 	};
-	Some(name.into()).filter(|name: &String| !name.is_empty())
+	(!name.is_empty()).then(|| name.into())
 }
 
 /// A page of `/comics/{slug}/chapters`, newest first.
@@ -422,6 +421,6 @@ pub fn parse_page_urls(html: &Document) -> Vec<String> {
 
 /// The reader links back to its series.
 pub fn parse_reader_manga_key(html: &Document) -> Option<String> {
-	html.select("a[href^='/comics/']")?
+	html.select("a[href*='/comics/']")?
 		.find_map(|link| manga_key(&link.attr("abs:href")?))
 }
