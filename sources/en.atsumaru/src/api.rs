@@ -15,6 +15,8 @@ use serde::de::DeserializeOwned;
 pub const BASE_URL: &str = "https://atsu.moe";
 pub const API_URL: &str = "https://atsu.moe/api";
 pub const CDN_URL: &str = "https://cdn.atsu.moe/static";
+// The official Android app's API identity; the site answers 403 to a user agent containing "Aidoku".
+pub const USER_AGENT: &str = "AtsuAndroid/1.0.61 (Google Pixel 9; Android 16)";
 const PAGE_SIZE: i32 = 40;
 pub const FEED_PAGE_SIZE: i32 = 24;
 
@@ -49,7 +51,7 @@ const TOP_RATED: usize = 5;
 pub fn request(url: &str) -> Result<Request> {
 	Ok(Request::get(url)?
 		.header("Accept", "application/json")
-		.header("Referer", &format!("{BASE_URL}/")))
+		.header("User-Agent", USER_AGENT))
 }
 
 pub fn parse<T: DeserializeOwned>(response: Response) -> Result<T> {
