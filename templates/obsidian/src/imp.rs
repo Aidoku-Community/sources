@@ -39,7 +39,7 @@ fn chapter_urls(params: &Params, id: &str) -> Result<Vec<String>> {
 pub fn browse_query(
 	query: Option<&str>,
 	offset: usize,
-	filters: Vec<FilterValue>,
+	filters: &[FilterValue],
 ) -> QueryParameters {
 	let mut qs = QueryParameters::new();
 	qs.push_encoded("limit", Some(&PAGE_SIZE.to_string()));
@@ -51,11 +51,11 @@ pub fn browse_query(
 	for filter in filters {
 		match filter {
 			FilterValue::Sort { index, .. } => {
-				sort = SORTS.get(index as usize).copied().unwrap_or(sort);
+				sort = SORTS.get(*index as usize).copied().unwrap_or(sort);
 			}
 			FilterValue::Select { id, value } if !value.is_empty() => match id.as_str() {
-				"type" | "status" => qs.push_encoded(&id, Some(&value)),
-				"genre" => qs.set("genres", Some(&value)),
+				"type" | "status" => qs.push_encoded(id, Some(value)),
+				"genre" => qs.set("genres", Some(value)),
 				_ => {}
 			},
 			FilterValue::MultiSelect {
@@ -72,7 +72,7 @@ pub fn browse_query(
 			FilterValue::Range { id, from, to } if id == "chapters" => {
 				for (name, bound) in [("min_chapters", from), ("max_chapters", to)] {
 					if let Some(bound) = bound {
-						qs.push_encoded(name, Some(&(bound as i64).to_string()));
+						qs.push_encoded(name, Some(&(*bound as i64).to_string()));
 					}
 				}
 			}
@@ -80,7 +80,7 @@ pub fn browse_query(
 				if matches!(id.as_str(), "created_after" | "created_before")
 					&& !value.is_empty() =>
 			{
-				qs.push(&id, Some(&value));
+				qs.push(id, Some(value));
 			}
 			_ => {}
 		}
@@ -116,7 +116,7 @@ pub trait Impl {
 		let url = format!(
 			"{}/api/v1/manga?{}",
 			params.base_url,
-			browse_query(query.as_deref(), offset, filters)
+			browse_query(query.as_deref(), offset, &filters)
 		);
 		let response = check_response(request(params, &url)?.send()?, &url)?;
 		let total = response

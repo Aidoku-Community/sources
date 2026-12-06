@@ -84,11 +84,9 @@ pub struct Pick {
 }
 
 // Whole seconds come without a fraction.
-fn timestamp(date: Option<String>) -> Option<i64> {
-	let date = date?;
-	parse_date_with_options(&date, "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "en_US_POSIX", "UTC").or_else(
-		|| parse_date_with_options(&date, "yyyy-MM-dd'T'HH:mm:ssXXX", "en_US_POSIX", "UTC"),
-	)
+fn timestamp(date: &str) -> Option<i64> {
+	parse_date_with_options(date, "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "en_US_POSIX", "UTC")
+		.or_else(|| parse_date_with_options(date, "yyyy-MM-dd'T'HH:mm:ssXXX", "en_US_POSIX", "UTC"))
 }
 
 impl From<Series> for Manga {
@@ -115,7 +113,7 @@ impl Series {
 			chapter: Chapter {
 				key: chapter.id.to_string(),
 				chapter_number: Some(chapter.chapter_number),
-				date_uploaded: timestamp(chapter.created_at),
+				date_uploaded: chapter.created_at.as_deref().and_then(timestamp),
 				locked: chapter.is_locked,
 				..Default::default()
 			},
@@ -168,9 +166,12 @@ impl SeriesChapter {
 				.and_then(|title| chapter_title(title, self.chapter_number)),
 			chapter_number: Some(self.chapter_number),
 			// An unset release date comes as year one.
-			date_uploaded: timestamp(self.released_at)
+			date_uploaded: self
+				.released_at
+				.as_deref()
+				.and_then(timestamp)
 				.filter(|date| *date > 0)
-				.or_else(|| timestamp(self.created_at)),
+				.or_else(|| self.created_at.as_deref().and_then(timestamp)),
 			url: Some(format!(
 				"{base_url}/manga/{slug}/chapter-{}",
 				self.chapter_number

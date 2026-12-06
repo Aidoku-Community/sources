@@ -8,7 +8,7 @@ use crate::{
 use aidoku::{
 	HomeComponent, HomeComponentValue, HomeLayout, HomePartialResult, Link, Listing, Manga,
 	MangaStatus, Result,
-	alloc::{String, Vec, collections::BTreeSet, string::ToString, vec},
+	alloc::{String, Vec, collections::BTreeSet, string::ToString},
 	imports::{
 		html::{Document, Element},
 		net::Request,
@@ -281,7 +281,7 @@ pub fn get_home(params: &Params) -> Result<HomeLayout> {
 	}));
 
 	let home_url = format!("{base_url}/");
-	let latest_url = format!("{base_url}/api/v1/manga?{}", browse_query(None, 0, vec![]));
+	let latest_url = format!("{base_url}/api/v1/manga?{}", browse_query(None, 0, &[]));
 	let mut failure = None;
 	let mut responses =
 		Request::send_all([Request::get(&home_url)?, request(params, &latest_url)?]).into_iter();
