@@ -9,7 +9,7 @@
 				"values": ["", "0", "1"],
 				"titles": ["All", "None adult content", "Only adult content"],
 				"default": "0",
-				"refreshes": ["content", "listings"]
+				"refreshes": ["content"]
 			},
 			{
 				"type": "switch",
