@@ -1,0 +1,13 @@
+{
+	"info": {
+		"id": "en.writerscans",
+		"name": "Writers' Scans",
+		"version": 1,
+		"url": "https://writerscans.com",
+		"contentRating": 1,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	}
+}
