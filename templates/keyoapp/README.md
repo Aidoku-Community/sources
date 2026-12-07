@@ -94,5 +94,4 @@ home_rows: &[
 - `Feed::Featured` (Livewire) is the spotlight carousel; a site without one shows no row.
 - `Feed::Tab` (Livewire) names a Latest chapters tab by its `switchType` value (`new`, `one_shot`,
   `free`, `complete`, `adult`). Each tab is one Livewire request on the home page's session;
-  the tabs go out together. `Tab("adult")` loads only with the `showAdult` setting on: add a
-  `res/settings.json` switch with key `showAdult`, default `false`.
+  the tabs go out together.

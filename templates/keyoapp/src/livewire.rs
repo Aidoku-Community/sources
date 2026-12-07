@@ -140,7 +140,7 @@ pub trait ImplLivewire {
 			let show_locked = settings::show_locked();
 			manga.chapters = html.select("#chapters > div").map(|rows| {
 				rows.filter_map(|row| {
-					let locked = row.select_first("img[alt=Coin]").is_some();
+					let locked = row.select_first("img[alt=VIP], img[alt=Coin]").is_some();
 					if locked && !show_locked {
 						return None;
 					}
@@ -213,12 +213,10 @@ pub trait ImplLivewire {
 				.join("; ")
 		});
 		let html = response.get_html()?;
-		let show_adult = settings::show_adult();
 		let show_locked = settings::show_locked();
 		let sections: Vec<Section> = params
 			.home_rows
 			.iter()
-			.filter(|(_, feed, _)| show_adult || !matches!(feed, Feed::Tab("adult")))
 			.map(|&(title, feed, layout)| match (feed, layout) {
 				// The home's list is mostly coin chapters; the free tab fills the row
 				(Feed::Heading, Layout::Chapters) if !show_locked => {

@@ -1,21 +1,6 @@
 [
 	{
 		"type": "group",
-		"title": "Home",
-		"items": [
-			{
-				"type": "switch",
-				"key": "showAdult",
-				"title": "Show Adult Section",
-				"default": false,
-				"refreshes": [
-					"content"
-				]
-			}
-		]
-	},
-	{
-		"type": "group",
 		"title": "Chapters",
 		"items": [
 			{

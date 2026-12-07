@@ -59,6 +59,7 @@
 		"type": "select",
 		"id": "main_genres",
 		"title": "Main Genre",
+		"isGenre": true,
 		"options": [
 			"All",
 			"Romance",
