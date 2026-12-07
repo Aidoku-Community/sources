@@ -2,12 +2,16 @@
 	"info": {
 		"id": "en.kenscans",
 		"name": "Ken Scans",
-		"version": 1,
+		"version": 2,
 		"url": "https://kencomics.com",
 		"contentRating": 0,
 		"languages": [
 			"en"
 		],
 		"minAppVersion": "0.8.3"
+	},
+	"config": {
+		"supportsTagSearch": true,
+		"breakingChangeVersion": 2
 	}
 }

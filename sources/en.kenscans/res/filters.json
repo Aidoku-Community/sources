@@ -1,135 +1,53 @@
 [
 	{
 		"type": "sort",
+		"canAscend": false,
 		"options": [
-			"Latest Updates",
-			"Most Popular",
-			"Recently Added",
-			"Chapter Count",
-			"Title"
+			"Latest Update",
+			"Top Rated",
+			"A to Z",
+			"Most Chapters"
 		]
 	},
 	{
 		"type": "select",
-		"id": "seriesStatus",
-		"title": "Status",
-		"options": [
-			"All",
-			"Ongoing",
-			"Completed",
-			"Cancelled",
-			"Dropped",
-			"Mass Released",
-			"Coming Soon",
-			"One Shot",
-			"Hiatus"
-		],
-		"ids": [
-			"",
-			"ONGOING",
-			"COMPLETED",
-			"CANCELLED",
-			"DROPPED",
-			"MASS_RELEASED",
-			"COMING_SOON",
-			"ONE_SHOT",
-			"HIATUS"
-		]
-	},
-	{
-		"type": "select",
-		"id": "seriesType",
+		"id": "type",
 		"title": "Type",
 		"options": [
 			"All",
-			"Webtoon",
+			"Manga",
 			"Manhwa",
 			"Manhua",
-			"Manga",
-			"Spanish",
 			"Novel"
 		],
 		"ids": [
 			"",
-			"WEBTOON",
-			"MANHWA",
-			"MANHUA",
-			"MANGA",
-			"SPANISH",
-			"NOVEL"
+			"manga",
+			"manhwa",
+			"manhua",
+			"novel"
 		]
 	},
 	{
-		"type": "multi-select",
-		"id": "genreIds",
-		"title": "Genres",
-		"isGenre": true,
-		"canExclude": false,
+		"type": "select",
+		"id": "status",
+		"title": "Status",
 		"options": [
-			"Webtoon",
-			"Josei",
-			"Drama",
-			"School Life",
-			"Romance",
-			"Shoujo",
-			"Fantasy",
-			"Action",
-			"Shounen",
-			"Supernatural",
-			"Mystery",
-			"Comedy",
-			"Horror",
-			"Historical",
-			"Psychological",
-			"Adventure",
-			"Martial Arts",
-			"Seinen",
-			"Slice of Life",
-			"Time Travel",
-			"Tragedy",
-			"Isekai",
-			"Fantasy,",
-			"Revenge",
-			"Medical",
-			"Harem",
-			"Mature",
-			"Adult",
-			"Gender Bender",
-			"Sci-fi",
-			"Sports"
+			"All",
+			"Ongoing",
+			"Completed"
 		],
 		"ids": [
-			"1",
-			"2",
-			"3",
-			"4",
-			"5",
-			"6",
-			"7",
-			"8",
-			"9",
-			"10",
-			"11",
-			"12",
-			"13",
-			"14",
-			"15",
-			"16",
-			"17",
-			"18",
-			"19",
-			"20",
-			"21",
-			"22",
-			"23",
-			"24",
-			"25",
-			"26",
-			"27",
-			"28",
-			"243",
-			"279",
-			"409"
+			"",
+			"ongoing",
+			"completed"
 		]
+	},
+	{
+		"type": "range",
+		"id": "chapters",
+		"title": "Chapters",
+		"min": 0,
+		"hideFromHeader": true
 	}
 ]
