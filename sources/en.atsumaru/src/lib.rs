@@ -9,7 +9,7 @@ mod settings;
 use aidoku::{
 	Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, Listing, ListingProvider, Manga,
 	MangaPageResult, Page, PageContent, Result, Source,
-	alloc::{String, Vec, vec},
+	alloc::{String, Vec, collections::BTreeMap, vec},
 	helpers::string::PlainText,
 	imports::{
 		net::{Request, TimeUnit, set_rate_limit},
@@ -17,14 +17,20 @@ use aidoku::{
 	},
 	prelude::*,
 };
-use api::{API_URL, CARD_FIELDS, SearchParams, get, lookup_url, parse, request};
+use api::{API_URL, CARD_FIELDS, SearchParams, USER_AGENT, get, lookup_url, parse, request};
+use core::cell::RefCell;
 use helpers::{NOVEL_PREFIX, arrange_chapters, is_novel, manga_id, page_url, parse_link};
 use models::{
 	ChaptersResponse, MangaPage, NovelResponse, PageResponse, ReadResponse, SearchResponse,
 };
 
+// Page lists count toward the site's chapter limit; its app reuses one for 5 minutes.
+const PAGE_CACHE_SECONDS: i64 = 5 * 60;
+
 struct Atsumaru {
 	seed: u32,
+	// Chapter url to fetch time and image paths
+	pages: RefCell<BTreeMap<String, (i64, Vec<String>)>>,
 }
 
 impl Source for Atsumaru {
@@ -32,6 +38,7 @@ impl Source for Atsumaru {
 		set_rate_limit(10, 1, TimeUnit::Seconds);
 		Self {
 			seed: current_date().rem_euclid(2_147_483_646) as u32 + 1,
+			pages: RefCell::new(BTreeMap::new()),
 		}
 	}
 
@@ -212,14 +219,47 @@ impl Source for Atsumaru {
 			}]);
 		}
 
-		let pages = get::<ReadResponse>(&url)?.read_chapter.pages;
-		if pages.is_empty() {
-			bail!("This chapter has no pages");
-		}
-		Ok(pages
-			.into_iter()
-			.map(|page| Page {
-				content: PageContent::url(page_url(&page.image)),
+		let now = current_date();
+		let fresh =
+			|(fetched, _): &(i64, Vec<String>)| (0..PAGE_CACHE_SECONDS).contains(&(now - fetched));
+		let cached = self
+			.pages
+			.borrow()
+			.get(&url)
+			.filter(|entry| fresh(entry))
+			.map(|(_, images)| images.clone());
+		let images = match cached {
+			Some(images) => images,
+			None => {
+				let mut read = get::<ReadResponse>(&url)?.read_chapter;
+				if read.is_promo() {
+					Request::head(format!("{API_URL}/android/download"))?
+						.header("Cache-Control", "no-cache")
+						.header("User-Agent", USER_AGENT)
+						.send()?;
+					read = get::<ReadResponse>(&url)?.read_chapter;
+					if read.is_promo() {
+						bail!("Chapter limit reached, try again later");
+					}
+				}
+				let images = read
+					.pages
+					.into_iter()
+					.map(|page| page.image)
+					.collect::<Vec<_>>();
+				if images.is_empty() {
+					bail!("This chapter has no pages");
+				}
+				let mut cache = self.pages.borrow_mut();
+				cache.retain(|_, entry| fresh(entry));
+				cache.insert(url, (now, images.clone()));
+				images
+			}
+		};
+		Ok(images
+			.iter()
+			.map(|image| Page {
+				content: PageContent::url(page_url(image)),
 				..Default::default()
 			})
 			.collect())

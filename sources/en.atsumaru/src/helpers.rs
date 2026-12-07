@@ -146,7 +146,7 @@ pub fn viewer(kind: Option<&str>, medium: Option<&str>) -> Viewer {
 	}
 	match kind {
 		Some("Manga") => Viewer::RightToLeft,
-		Some("Manwha" | "Manhua") => Viewer::Webtoon,
+		Some("Manwha" | "Manhwa" | "Manhua") => Viewer::Webtoon,
 		_ => Viewer::Unknown,
 	}
 }
@@ -195,10 +195,7 @@ pub fn arrange_chapters(
 				.is_none_or(|group| !excluded.contains(&group.name.to_lowercase()))
 		});
 	}
-	// The site lists chapters newest first, so only deduplicating needs a sort.
-	let Some(keep) = keep else {
-		return chapters;
-	};
+	// The site orders chapters by each group's own upload count, which interleaves groups.
 	// Uploads without a scored group rank last.
 	let score = |chapter: &ChapterItem| {
 		chapter
@@ -216,7 +213,7 @@ pub fn arrange_chapters(
 			})
 			.unwrap_or(usize::MAX)
 	};
-	chapters.sort_by(|a, b| {
+	chapters.sort_unstable_by(|a, b| {
 		let by_number = match (a.number, b.number) {
 			(Some(a), Some(b)) => b.partial_cmp(&a).unwrap_or(Ordering::Equal),
 			(Some(_), None) => Ordering::Less,
@@ -224,9 +221,9 @@ pub fn arrange_chapters(
 			(None, None) => Ordering::Equal,
 		};
 		let by_keep = match keep {
-			Keep::HighestRated => score(b).cmp(&score(a)),
-			Keep::MostPages => b.page_count.cmp(&a.page_count),
-			Keep::Newest => Ordering::Equal,
+			Some(Keep::HighestRated) => score(b).cmp(&score(a)),
+			Some(Keep::MostPages) => b.page_count.cmp(&a.page_count),
+			Some(Keep::Newest) | None => Ordering::Equal,
 		};
 		by_number
 			.then_with(|| priority(a).cmp(&priority(b)))
@@ -234,6 +231,9 @@ pub fn arrange_chapters(
 			.then(b.created_at.cmp(&a.created_at))
 			.then_with(|| a.id.cmp(&b.id))
 	});
+	if keep.is_none() {
+		return chapters;
+	}
 	let mut selected = None;
 	let mut group = None;
 	chapters.retain(|chapter| {
@@ -255,6 +255,7 @@ pub fn feed_allows(kind: Option<&str>, medium: Option<&str>, types: &[String]) -
 	if is_novel(medium) {
 		allows(types, "Novel")
 	} else {
-		kind.is_some_and(|kind| allows(types, kind))
+		// Home feeds corrected the spelling used by existing type preferences.
+		kind.is_some_and(|kind| allows(types, if kind == "Manhwa" { "Manwha" } else { kind }))
 	}
 }
