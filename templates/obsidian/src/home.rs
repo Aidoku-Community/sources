@@ -1,6 +1,6 @@
 use crate::{
 	Params, Row, SORTS,
-	helpers::{check_response, content_rating, manga_slug, request, status, tag_name, tags},
+	helpers::{check_response, content_rating, manga_slug, request, status, tags},
 	imp::browse_query,
 	models::Series,
 	rsc, settings,
@@ -98,7 +98,6 @@ fn card(element: &Element, title: Option<&str>) -> Option<Manga> {
 fn slide(element: &Element, slides: &Slides) -> Option<Manga> {
 	let mut manga = card(element, Some("h2"))?;
 	let mut series_type = None;
-	let mut status_badge = None;
 	// Some layouts set the badges in capitals.
 	for badge in element
 		.select(slides.badges)
@@ -110,7 +109,6 @@ fn slide(element: &Element, slides: &Slides) -> Option<Manga> {
 		let badge_status = status(Some(&badge));
 		if badge_status != MangaStatus::Unknown {
 			manga.status = badge_status;
-			status_badge = Some(badge);
 		} else if badge.parse::<f32>().is_err() {
 			series_type = Some(badge);
 		}
@@ -122,11 +120,8 @@ fn slide(element: &Element, slides: &Slides) -> Option<Manga> {
 		.flat_map(|genres| genres.split([',', '·']))
 		.map(String::from)
 		.collect();
-	let mut tags = tags(series_type.as_deref(), &genres);
+	let tags = tags(series_type.as_deref(), &genres);
 	manga.content_rating = content_rating(&tags);
-	if let Some(badge) = status_badge {
-		tags.insert(0, tag_name(&badge));
-	}
 	manga.tags = (!tags.is_empty()).then_some(tags);
 	manga.description = slides
 		.description
