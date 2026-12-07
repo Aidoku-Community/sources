@@ -1,0 +1,13 @@
+{
+	"info": {
+		"id": "en.mangamaniacs",
+		"name": "MangaManiacs",
+		"version": 1,
+		"url": "https://mangamaniacs.org",
+		"contentRating": 2,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	}
+}

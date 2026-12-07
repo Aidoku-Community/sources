@@ -66,6 +66,7 @@ impl Impl for TortugaCeviri {
 
 register_source!(
 	Madara<TortugaCeviri>,
+	ListingProvider,
 	Home,
 	DeepLinkHandler,
 	MigrationHandler,

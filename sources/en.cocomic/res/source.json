@@ -1,0 +1,13 @@
+{
+	"info": {
+		"id": "en.cocomic",
+		"name": "Cocomic",
+		"version": 1,
+		"url": "https://cocomic.co",
+		"contentRating": 2,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	}
+}

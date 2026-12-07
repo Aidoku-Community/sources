@@ -1,0 +1,189 @@
+[
+	{
+		"type": "sort",
+		"id": "m_orderby",
+		"title": "Order by",
+		"canAscend": false,
+		"options": [
+			"Relevance",
+			"Latest",
+			"A-Z",
+			"Rating",
+			"Trending",
+			"Most Views",
+			"New"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "status[]",
+		"title": "Status",
+		"canExclude": false,
+		"options": [
+			"Completed",
+			"Ongoing",
+			"Canceled",
+			"On Hold"
+		],
+		"ids": [
+			"end",
+			"on-going",
+			"canceled",
+			"on-hold"
+		]
+	},
+	{
+		"type": "select",
+		"id": "adult",
+		"title": "Adult content",
+		"hideFromHeader": true,
+		"options": [
+			"All",
+			"None adult content",
+			"Only adult content"
+		],
+		"ids": [
+			"",
+			"0",
+			"1"
+		]
+	},
+	{
+		"type": "select",
+		"id": "op",
+		"title": "Genres condition",
+		"hideFromHeader": true,
+		"options": [
+			"OR (having one of selected genres)",
+			"AND (having all selected genres)"
+		],
+		"ids": [
+			"",
+			"1"
+		]
+	},
+	{
+		"type": "text",
+		"id": "author",
+		"title": "Author",
+		"placeholder": "Author",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "artist",
+		"title": "Artist",
+		"placeholder": "Artist",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "release",
+		"title": "Year of Released",
+		"placeholder": "Year",
+		"hideFromHeader": true
+	},
+	{
+		"type": "multi-select",
+		"id": "genre[]",
+		"title": "Genres",
+		"isGenre": true,
+		"canExclude": false,
+		"options": [
+			"Action",
+			"Adult",
+			"Adventure",
+			"Anime",
+			"Cartoon",
+			"Comedy",
+			"Comic",
+			"Cooking",
+			"Detective",
+			"Doujinshi",
+			"Drama",
+			"Ecchi",
+			"Fantasy",
+			"Gender Bender",
+			"Harem",
+			"Historical",
+			"Horror",
+			"Josei",
+			"Live action",
+			"Manga",
+			"Manhua",
+			"Manhwa",
+			"Martial Arts",
+			"Mature",
+			"Mecha",
+			"Mystery",
+			"One shot",
+			"Psychological",
+			"Romance",
+			"School Life",
+			"Sci-fi",
+			"Seinen",
+			"Shoujo",
+			"Shoujo Ai",
+			"Shounen",
+			"Shounen Ai",
+			"Slice of Life",
+			"Smut",
+			"Soft Yaoi",
+			"Soft Yuri",
+			"Sports",
+			"Supernatural",
+			"Tragedy",
+			"Webtoon",
+			"Yaoi",
+			"Yuri"
+		],
+		"ids": [
+			"action",
+			"adult",
+			"adventure",
+			"anime",
+			"cartoon",
+			"comedy",
+			"comic",
+			"cooking",
+			"detective",
+			"doujinshi",
+			"drama",
+			"ecchi",
+			"fantasy",
+			"gender-bender",
+			"harem",
+			"historical",
+			"horror",
+			"josei",
+			"live-action",
+			"manga",
+			"manhua",
+			"manhwa",
+			"martial-arts",
+			"mature",
+			"mecha",
+			"mystery",
+			"one-shot",
+			"psychological",
+			"romance",
+			"school-life",
+			"sci-fi",
+			"seinen",
+			"shoujo",
+			"shoujo-ai",
+			"shounen",
+			"shounen-ai",
+			"slice-of-life",
+			"smut",
+			"soft-yaoi",
+			"soft-yuri",
+			"sports",
+			"supernatural",
+			"tragedy",
+			"webtoon",
+			"yaoi",
+			"yuri"
+		]
+	}
+]

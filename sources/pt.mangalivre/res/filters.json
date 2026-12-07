@@ -30,8 +30,9 @@
 		"type": "select",
 		"id": "adult",
 		"title": "Adult content",
-		"options": ["All", "No adult content", "Only adult content"],
-		"ids": ["", "0", "1"]
+		"hideFromHeader": true,
+		"options": ["Default", "All", "No adult content", "Only adult content"],
+		"ids": ["", "all", "0", "1"]
 	},
 	{
 		"type": "multi-select",

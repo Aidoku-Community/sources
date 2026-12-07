@@ -5,7 +5,9 @@
 		"version": 1,
 		"url": "https://catharsisworld.dig-it.info",
 		"contentRating": 1,
-		"languages": ["es"],
-		"minAppVersion": "0.7.1"
+		"languages": [
+			"es"
+		],
+		"minAppVersion": "0.8.3"
 	}
 }

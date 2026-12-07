@@ -1,11 +1,14 @@
-use crate::{LoadMoreStrategy, Params};
+use crate::{
+	LoadMoreStrategy, Params,
+	models::{LockData, LockScript, LockStatus},
+};
 use aidoku::{
 	FilterValue, Result,
 	alloc::{String, string::ToString, vec::Vec},
 	helpers::uri::QueryParameters,
 	imports::{
 		html::{Document, Element},
-		net::Request,
+		net::{Request, Response},
 		std::{current_date, parse_date_with_options},
 	},
 	prelude::*,
@@ -54,16 +57,31 @@ impl ElementImageAttr for Element {
 			self.attr("style")
 				.and_then(|s| extract_between(&s, "url(", ")").map(|s| s.into()))
 		};
+		// A relative lazy path (`thumb/x.webp`) points at a CDN, not this host, and `data-backup`
+		// holds the real image when `src` is repeated with a placeholder.
 		let fallback = || {
 			self.attr("data-src")
 				.or_else(|| self.attr("data-lazy-src"))
+				.filter(|url| {
+					let url = url.trim_start();
+					url.starts_with("http") || url.starts_with("//")
+				})
+				.or_else(|| self.attr("data-backup"))
 				.or_else(|| {
 					self.attr("srcset").and_then(|srcset| {
 						srcset
-							.split(" ")
-							.filter(|s| s.starts_with("http"))
-							.max() // find longest url (highest quality)
-							.map(|s| s.into())
+							.split(',')
+							.filter_map(|candidate| {
+								let mut parts = candidate.split_whitespace();
+								let url = parts.next()?;
+								let width = parts
+									.next()
+									.and_then(|w| w.strip_suffix('w')?.parse::<u32>().ok())
+									.unwrap_or(0);
+								Some((width, url))
+							})
+							.max_by_key(|(width, _)| *width)
+							.map(|(_, url)| url.into())
 					})
 				})
 				.or_else(|| self.attr("data-cfsrc"))
@@ -109,32 +127,47 @@ pub fn extract_between<'a>(s: &'a str, start: &str, end: &str) -> Option<&'a str
 	})
 }
 
+// The sort filter's values in order, which listings also name.
+pub const SORTS: [&str; 7] = [
+	"",
+	"latest",
+	"alphabet",
+	"rating",
+	"trending",
+	"views",
+	"new-manga",
+];
+
 pub fn get_search_request(
 	params: &Params,
 	query: Option<String>,
 	page: i32,
 	filters: Vec<FilterValue>,
 ) -> Result<Request> {
+	let browse = !params.browse_path.is_empty()
+		&& query.is_none()
+		&& filters
+			.iter()
+			.all(|filter| matches!(filter, FilterValue::Sort { .. }));
 	let mut qs = QueryParameters::new();
 	qs.push("s", Some(&query.unwrap_or_default()));
 	qs.push("post_type", Some("wp-manga"));
+	let mut adult = crate::settings::adult_content();
 	for filter in filters {
 		match filter {
 			FilterValue::Text { id, value } => qs.push(&id, Some(&value)),
+			FilterValue::Select { id, value } if id == "adult" && !value.is_empty() => {
+				adult = value;
+			}
 			FilterValue::Sort { id, index, .. } => {
-				let value = match index {
-					0 => "",
-					1 => "latest",
-					2 => "alphabet",
-					3 => "rating",
-					4 => "trending",
-					5 => "views",
-					6 => "new-manga",
-					_ => "",
-				};
+				let value = usize::try_from(index)
+					.ok()
+					.and_then(|index| SORTS.get(index))
+					.copied()
+					.unwrap_or_default();
 				qs.push(&id, Some(value));
 			}
-			FilterValue::Select { id, value } => {
+			FilterValue::Select { id, value } if !value.is_empty() => {
 				qs.push(&id, Some(&value));
 			}
 			FilterValue::MultiSelect { id, included, .. } => {
@@ -145,12 +178,19 @@ pub fn get_search_request(
 			_ => {}
 		}
 	}
-	let url = format!(
-		"{}/{}{}{qs}",
-		params.base_url,
-		(params.search_page)(page),
-		if qs.is_empty() { "" } else { "?" }
-	);
+	// "all" lifts the setting.
+	if !adult.is_empty() && adult != "all" {
+		qs.push("adult", Some(&adult));
+	}
+	let page = (params.search_page)(page);
+	// A page given as a query parameter (`?page=2`) carries its own `?`.
+	let separator = match (qs.is_empty(), page.contains('?')) {
+		(true, _) => "",
+		(false, true) => "&",
+		(false, false) => "?",
+	};
+	let path = if browse { &params.browse_path } else { "" };
+	let url = format!("{}/{path}{page}{separator}{qs}", params.base_url);
 	Ok(Request::get(url)?)
 }
 
@@ -174,12 +214,13 @@ pub fn get_search_load_more_request(
 		qs.push("vars[meta_query][0][key]", Some("_wp_manga_chapter_type"));
 		qs.push("vars[meta_query][0][value]", Some("manga"));
 	}
-	if let Some(query) = query {
-		qs.push("vars[s]", Some(&query));
+	if query.is_some() {
+		qs.push("vars[s]", query.as_deref());
 	}
 
 	let mut meta_query_idx = if params.filter_non_manga_items { 1 } else { 0 };
 	let mut tax_query_idx = 0;
+	let mut adult = crate::settings::adult_content();
 
 	for filter in filters {
 		match filter {
@@ -240,18 +281,8 @@ pub fn get_search_load_more_request(
 					_ => continue,
 				};
 			}
-			FilterValue::Select { id, value } => match id.as_str() {
-				"adult" => {
-					qs.push(
-						&format!("vars[meta_query][{meta_query_idx}][key]"),
-						Some("manga_adult_content"),
-					);
-					qs.push(
-						&format!("vars[meta_query][{meta_query_idx}][compare]"),
-						Some(if value == "0" { "not exists" } else { "exists" }),
-					);
-					meta_query_idx += 1;
-				}
+			FilterValue::Select { id, value } if !value.is_empty() => match id.as_str() {
+				"adult" => adult = value,
 				"op" => {
 					if value == "1" {
 						qs.push(
@@ -298,11 +329,209 @@ pub fn get_search_load_more_request(
 			_ => {}
 		}
 	}
+	if !adult.is_empty() && adult != "all" {
+		qs.push(
+			&format!("vars[meta_query][{meta_query_idx}][key]"),
+			Some("manga_adult_content"),
+		);
+		qs.push(
+			&format!("vars[meta_query][{meta_query_idx}][compare]"),
+			Some(if adult == "0" { "not exists" } else { "exists" }),
+		);
+	}
 	let url = format!("{}/wp-admin/admin-ajax.php", params.base_url);
 	Ok(Request::post(url)?
 		.body(qs.to_string())
 		.header("X-Requested-With", "XMLHttpRequest")
 		.header("Content-Type", "application/x-www-form-urlencoded"))
+}
+
+pub fn response(request: Request) -> Result<Response> {
+	checked(request.send()?)
+}
+
+// The ajax navigation stays on the last page, so a page stating its result count decides
+pub fn has_next_page(params: &Params, html: &Document, page: i32) -> bool {
+	let total = html
+		.select_first(".c-blog__heading .h4")
+		.and_then(|heading| heading.text())
+		.filter(|heading| heading.contains("result"))
+		.and_then(|heading| {
+			let count = heading.trim_start_matches(|c: char| !c.is_ascii_digit());
+			let end = count
+				.find(|c: char| !c.is_ascii_digit() && c != ',')
+				.unwrap_or(count.len());
+			count[..end].replace(',', "").parse::<i32>().ok()
+		});
+	let per_page = html.select("script").and_then(|scripts| {
+		scripts
+			.filter_map(|script| script.data().or_else(|| script.html()))
+			.find_map(|data| {
+				let (_, value) = data.split_once("\"posts_per_page\":")?;
+				let end = value
+					.find(|c: char| !c.is_ascii_digit())
+					.unwrap_or(value.len());
+				value[..end].parse::<i32>().ok().filter(|&n| n > 0)
+			})
+	});
+	match total.zip(per_page) {
+		Some((total, per_page)) => page * per_page < total,
+		None => html.select_first(&params.next_page_selector).is_some(),
+	}
+}
+
+pub fn checked(response: Response) -> Result<Response> {
+	let status = response.status_code();
+	if !(200..300).contains(&status) {
+		bail!("HTTP {status}");
+	}
+	Ok(response)
+}
+
+pub fn get_html(request: Request) -> Result<Document> {
+	Ok(response(request)?.get_html()?)
+}
+
+// The chapter lock plugin marks nothing in the chapter list; the series page asks it instead.
+pub fn plugin_locked_slugs(params: &Params, html: &Document) -> Vec<String> {
+	let Some(manga_id) = html
+		.select_first("script#mhcl-frontend-js-extra")
+		.and_then(|script| script.html())
+		.and_then(|data| {
+			let json = data.get(data.find('{')?..=data.rfind('}')?)?;
+			serde_json::from_str::<LockScript>(json).ok()
+		})
+		.map(|script| script.manga_id)
+	else {
+		return Vec::new();
+	};
+	Request::post(format!("{}/wp-admin/admin-ajax.php", params.base_url))
+		.ok()
+		.map(|request| {
+			request
+				.body(format!("action=mhcl_frontend_status&manga_id={manga_id}"))
+				.header("Content-Type", "application/x-www-form-urlencoded")
+		})
+		.and_then(|request| request.json_owned::<LockStatus>().ok())
+		.map(|status| {
+			let LockData {
+				locked,
+				unlocked,
+				mut url_map,
+			} = status.data;
+			locked
+				.into_iter()
+				.filter(|id| !unlocked.contains(id))
+				.filter_map(|id| url_map.remove(&id.to_string()))
+				.map(|url| chapter_slug(&url))
+				.collect()
+		})
+		.unwrap_or_default()
+}
+
+// The lock plugin matches chapters by the last path segment, ignoring case, query and fragment.
+pub fn chapter_slug(url: &str) -> String {
+	url.split(['?', '#'])
+		.next()
+		.unwrap_or_default()
+		.trim_end_matches('/')
+		.rsplit('/')
+		.next()
+		.unwrap_or_default()
+		.to_lowercase()
+}
+
+// A new chapter's date is only the `c-new-tag` title ("1 day ago"); older ones are text.
+pub fn element_date(params: &Params, element: &Element) -> Option<i64> {
+	let date = element
+		.select_first(".c-new-tag")
+		.and_then(|tag| tag.attr("title"))
+		.map(|title| title.trim().into())
+		.or_else(|| element.text())
+		.filter(|date: &String| !date.is_empty())?;
+	Some(parse_chapter_date(params, &date))
+}
+
+// "Chapter 12" repeats the number and "Chapter 12 - Name" carries a name; "Re-Birth" is a name.
+pub fn chapter_title(text: String, number: Option<f32>) -> Option<String> {
+	let label = text
+		.strip_prefix("Chapter ")
+		.or_else(|| text.strip_prefix("Ch."))
+		.unwrap_or(&text)
+		.trim();
+	let numbered = |value: &str| number.is_some_and(|number| value.parse::<f32>() == Ok(number));
+	if text.is_empty() || numbered(label) {
+		return None;
+	}
+	if let Some((prefix, title)) = label.split_once(" - ")
+		&& numbered(prefix.trim())
+	{
+		return (!title.trim().is_empty()).then(|| title.trim().into());
+	}
+	Some(text)
+}
+
+// Cards carry no type; custom badges such as "Novel (Completed)" are all that names one.
+pub fn has_novel_badge(card: &Element) -> bool {
+	card.select(".manga-title-badges")
+		.into_iter()
+		.flatten()
+		.filter_map(|badge| badge.text())
+		.any(|badge| badge.to_ascii_lowercase().starts_with("novel"))
+}
+
+pub fn novel_label(title: String, is_novel: bool) -> String {
+	if is_novel {
+		format!("{title} (Novel)")
+	} else {
+		title
+	}
+}
+
+pub fn chapter_locked(params: &Params, row: &Element) -> bool {
+	row.has_class("premium") || row.select_first(&params.chapter_locked_selector).is_some()
+}
+
+pub fn credits(html: &Document, selector: &str) -> Option<Vec<String>> {
+	let mut names: Vec<String> = Vec::new();
+	for text in html.select(selector)?.filter_map(|el| el.text()) {
+		// Some sites keep every credit in one term ("Pome Plums, Hwa Yeon Jae, Monopoly").
+		for name in text.split(',').map(str::trim) {
+			// Placeholders for a credit not yet known.
+			let placeholder =
+				name.eq_ignore_ascii_case("tba") || name.eq_ignore_ascii_case("updating");
+			if !name.is_empty() && !placeholder && !names.iter().any(|known| known == name) {
+				names.push(name.into());
+			}
+		}
+	}
+	(!names.is_empty()).then_some(names)
+}
+
+// Headings ("Synopsis", "PV") and video embeds sit beside the synopsis paragraphs.
+pub fn description(container: &Element, paragraph: &str) -> Option<String> {
+	let text = if container.select_first("p").is_none() {
+		crate::markdown::text(container)
+	} else {
+		container
+			.select(paragraph)
+			.into_iter()
+			.flatten()
+			.map(|p| crate::markdown::text(&p))
+			.filter(|text| !text.is_empty())
+			.collect::<Vec<_>>()
+			.join("\n\n")
+	};
+	(!text.is_empty()).then_some(text)
+}
+
+pub fn adult_shown(card: &Element) -> bool {
+	let adult = card.select_first(".manga-title-badges.adult").is_some();
+	match crate::settings::adult_content().as_str() {
+		"0" => !adult,
+		"1" => adult,
+		_ => true,
+	}
 }
 
 // parses chapter date string (either relative or with the configured format)

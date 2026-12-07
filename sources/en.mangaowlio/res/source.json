@@ -1,0 +1,13 @@
+{
+	"info": {
+		"id": "en.mangaowlio",
+		"name": "MangaOwl.io",
+		"version": 1,
+		"url": "https://mangaowl.io",
+		"contentRating": 2,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	}
+}

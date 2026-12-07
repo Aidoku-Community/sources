@@ -1,0 +1,23 @@
+[
+	{
+		"type": "group",
+		"items": [
+			{
+				"type": "select",
+				"key": "adultContent",
+				"title": "Adult Content",
+				"values": ["", "0", "1"],
+				"titles": ["All", "None adult content", "Only adult content"],
+				"default": "0",
+				"refreshes": ["content"]
+			},
+			{
+				"type": "switch",
+				"key": "showLocked",
+				"title": "Show Locked Chapters",
+				"default": false,
+				"refreshes": ["content"]
+			}
+		]
+	}
+]
