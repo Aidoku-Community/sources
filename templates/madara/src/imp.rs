@@ -449,16 +449,19 @@ pub trait Impl {
 		listing: Listing,
 		page: i32,
 	) -> Result<MangaPageResult> {
-		if listing.id != "latest" {
+		let Some(index) = helpers::SORTS
+			.iter()
+			.position(|sort| !sort.is_empty() && *sort == listing.id)
+		else {
 			bail!("Unknown listing");
-		}
+		};
 		self.get_search_manga_list(
 			params,
 			None,
 			page,
 			vec![FilterValue::Sort {
 				id: params.order_parameter.clone().into(),
-				index: 1,
+				index: index as i32,
 				ascending: false,
 			}],
 		)

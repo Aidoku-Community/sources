@@ -1,28 +1,19 @@
 #![no_std]
 mod helpers;
+mod models;
 
 use aidoku::{
-	Chapter, ContentRating, DeepLinkResult, HomeComponent, HomeComponentValue, HomeLayout, Link,
-	Listing, Manga, MangaPageResult, MangaStatus, Page, PageContent, PageContext, Result, Source,
-	Viewer,
+	ContentRating, HomeComponent, HomeComponentValue, HomeLayout, Link, Manga, MangaStatus,
+	PageContext, Result, Source, Viewer,
 	alloc::{String, Vec, format},
 	imports::{
-		html::{Document, Element},
+		html::Document,
 		net::{Request, TimeUnit, set_rate_limit},
-		std::send_partial_result,
 	},
 	prelude::*,
 };
-use helpers::{
-	BASE_URL, append_style_list, card_manga, clean, clean_chapter_title, hero_entries, image_url,
-	is_valid_genre, listing, listing_date, parse_manga_chapter_path, swimlane_latest,
-	swimlane_manga,
-};
-use madara::{
-	Impl, LoadMoreStrategy, Madara, Params,
-	helpers::{self as madara_helpers, ElementImageAttr},
-	settings as madara_settings,
-};
+use helpers::{BASE_URL, abs_url, listing, swimlane_latest, swimlane_manga, trending};
+use madara::{Impl, LoadMoreStrategy, Madara, Params};
 
 struct Cocomic;
 
@@ -42,11 +33,14 @@ impl Impl for Cocomic {
 			details_title_selector: "h1.asura-series-title".into(),
 			details_cover_selector: "img.asura-poster-img".into(),
 			details_author_selector: ".asura-chip-author .author-name-text".into(),
+			details_artist_selector: ".asura-chip:has(.chip-label:contains(Artist)) .chip-val"
+				.into(),
 			details_description_selector: ".asura-synopsis-content".into(),
-			details_tag_selector: "a.asura-genre-tag".into(),
+			// Chapter numbers are filed as genres (`/manga-genre/ch-133/`).
+			details_tag_selector: "a.asura-genre-tag:not([href*='/manga-genre/ch-'])".into(),
 			details_status_selector: ".asura-badge-status".into(),
 			details_type_selector: ".asura-hero-badge-type".into(),
-			chapter_selector: "li.wp-manga-chapter".into(),
+			page_list_selector: "div.asura-stream-images img".into(),
 			..Default::default()
 		}
 	}
@@ -57,124 +51,9 @@ impl Impl for Cocomic {
 			.header("Cookie", "wpmanga-adault=1"))
 	}
 
-	fn apply_manga_details(&self, params: &Params, manga: &mut Manga, html: &Document, url: &str) {
-		manga.title = html
-			.select_first(&params.details_title_selector)
-			.and_then(|e| e.own_text())
-			.unwrap_or(core::mem::take(&mut manga.title));
-		manga.cover = html
-			.select_first(&params.details_cover_selector)
-			.and_then(|img| img.img_attr(params.use_style_images))
-			.or(manga.cover.take());
-		// One chip can hold "Puddy, 퍼디", and the site's artist search takes a single name.
-		let mut artists = Vec::new();
-		for chip in html.select(".asura-chip").into_iter().flatten() {
-			let is_artist = chip
-				.select_first(".chip-label")
-				.and_then(|label| label.text())
-				.is_some_and(|label| label.starts_with("Artist"));
-			let Some(text) = chip
-				.select_first(".chip-val")
-				.and_then(|value| value.text())
-				.filter(|_| is_artist)
-			else {
-				continue;
-			};
-			for name in text.split(',').map(clean) {
-				if !name.is_empty() && name != "TBA" && !artists.contains(&name) {
-					artists.push(name);
-				}
-			}
-		}
-		manga.artists = (!artists.is_empty()).then_some(artists);
-		manga.authors = html
-			.select(&params.details_author_selector)
-			.map(|els| {
-				els.filter_map(|span| span.text())
-					.map(|t| clean(&t))
-					.filter(|t| !t.is_empty())
-					.collect::<Vec<_>>()
-			})
-			.filter(|v| !v.is_empty());
-		manga.description = html
-			.select_first(&params.details_description_selector)
-			.and_then(|div| {
-				madara_helpers::description(&div, &params.details_description_paragraph_selector)
-			});
-		// Cocomic mixes chapter tags (`Ch.133`) into `a.asura-genre-tag`.
-		let mut tags: Vec<String> = html
-			.select(&params.details_tag_selector)
-			.into_iter()
-			.flatten()
-			.filter_map(|el| el.text())
-			.map(|t| clean(&t))
-			.filter(|t| is_valid_genre(t))
-			.collect();
-		tags.sort_unstable();
-		tags.dedup();
-		manga.tags = (!tags.is_empty()).then_some(tags);
-		manga.url = Some(url.into());
-		manga.status = html
-			.select_first(&params.details_status_selector)
-			.and_then(|span| span.text())
-			.map(|text| self.get_manga_status(&text))
-			.unwrap_or_default();
-		manga.content_rating = self.get_manga_content_rating(html, manga);
-		manga.viewer = html
-			.select_first(&params.details_type_selector)
-			.and_then(|el| el.own_text())
-			.map(|text| self.get_manga_viewer(&text, params.default_viewer))
-			.unwrap_or(params.default_viewer);
-		send_partial_result(manga);
-	}
-
-	fn parse_chapter_element(&self, params: &Params, element: Element) -> Option<Chapter> {
-		let locked =
-			element.has_class("premium") || element.select_first(".coin:not(.free)").is_some();
-		if locked && !madara_settings::show_locked() {
-			return None;
-		}
-		let url_element = element.select_first(&params.chapter_url_selector)?;
-		let href = url_element
-			.attr("abs:href")
-			.or_else(|| url_element.attr("href"))?;
-		let (_, Some(ch_path)) = parse_manga_chapter_path(&href)? else {
-			return None;
-		};
-		let title_element = if params.chapter_title_selector == params.chapter_url_selector {
-			url_element
-		} else {
-			element.select_first(&params.chapter_title_selector)?
-		};
-		let title_text = clean(&title_element.text()?);
-		let chapter_number = madara_helpers::find_first_f32(&title_text);
-		let date_uploaded = element
-			.select_first(&params.chapter_date_selector)
-			.and_then(|el| {
-				el.select_first(".c-new-tag")
-					.and_then(|tag| tag.attr("title"))
-					.or_else(|| el.text())
-			})
-			.and_then(|date| {
-				listing_date(&date)
-					.or_else(|| Some(madara_helpers::parse_chapter_date(params, &date)))
-			});
-		let url = format!("{BASE_URL}{ch_path}");
-
-		Some(Chapter {
-			key: ch_path,
-			title: clean_chapter_title(&title_text, chapter_number),
-			chapter_number,
-			date_uploaded,
-			locked,
-			url: Some(url),
-			..Default::default()
-		})
-	}
-
 	fn get_manga_status(&self, str: &str) -> MangaStatus {
-		match str.trim().to_ascii_lowercase().as_str() {
-			"ongoing" | "updating" => MangaStatus::Ongoing,
+		match str.to_ascii_lowercase().as_str() {
+			"ongoing" | "on-going" | "updating" => MangaStatus::Ongoing,
 			"completed" => MangaStatus::Completed,
 			"on hold" | "hiatus" => MangaStatus::Hiatus,
 			"canceled" | "cancelled" | "dropped" => MangaStatus::Cancelled,
@@ -205,167 +84,93 @@ impl Impl for Cocomic {
 		}
 	}
 
-	fn get_page_list(&self, params: &Params, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		let ch_path = match parse_manga_chapter_path(&chapter.key) {
-			Some((_, Some(path))) => path,
-			_ => {
-				let raw = chapter.key.trim();
-				if raw.starts_with('/') {
-					String::from(raw)
-				} else {
-					format!("/{raw}")
-				}
-			}
-		};
-		let reader_url = append_style_list(&format!("{}{ch_path}", params.base_url));
-		let html = self
-			.modify_request(params, Request::get(&reader_url)?)?
-			.html()?;
-		let mut context = PageContext::new();
-		context.insert("Referer".into(), format!("{BASE_URL}/"));
-		let pages: Vec<Page> = html
-			.select(
-				".asura-stream-images img, .reading-content .page-break img, .reading-content img.wp-manga-chapter-img",
-			)
-			.into_iter()
-			.flatten()
-			.filter_map(|img| {
-				let src = image_url(&img)?;
-				Some(Page {
-					content: PageContent::url_context(src, context.clone()),
-					..Default::default()
-				})
-			})
-			.collect();
-		if !pages.is_empty() {
-			return Ok(pages);
-		}
-		if html
-			.select_first(".asura-chapters-card, h1.asura-series-title")
-			.is_some()
-		{
-			bail!("This chapter's pages are unavailable on Cocomic");
-		}
-		bail!("No pages found");
-	}
-
-	fn handle_deep_link(&self, _params: &Params, url: String) -> Result<Option<DeepLinkResult>> {
-		let Some((manga_key, chapter_key)) = parse_manga_chapter_path(&url) else {
-			return Ok(None);
-		};
-		Ok(Some(match chapter_key {
-			Some(key) => DeepLinkResult::Chapter { manga_key, key },
-			None => DeepLinkResult::Manga { key: manga_key },
-		}))
-	}
-
-	fn get_manga_list(
+	fn get_image_request(
 		&self,
 		params: &Params,
-		listing: Listing,
-		page: i32,
-	) -> Result<MangaPageResult> {
-		let order = match listing.id.as_str() {
-			"trending" | "latest" | "views" | "new-manga" | "rating" => listing.id.as_str(),
-			_ => "latest",
-		};
-		let url = if page <= 1 {
-			format!("{BASE_URL}/manga/?m_orderby={order}")
-		} else {
-			format!("{BASE_URL}/manga/page/{page}/?m_orderby={order}")
-		};
-		let html = self.modify_request(params, Request::get(&url)?)?.html()?;
-		let entries = html
-			.select("article.asura-card, .c-tabs-item__content")
-			.into_iter()
-			.flatten()
-			.filter_map(|card| card_manga(&card))
-			.collect();
-		let has_next_page = html
-			.select_first(".asura-pagination a.next, a.next.page-numbers, a.nextpostslink")
-			.is_some();
-		Ok(MangaPageResult {
-			entries,
-			has_next_page,
-		})
+		url: String,
+		_context: Option<PageContext>,
+	) -> Result<Request> {
+		let url = abs_url(&url).unwrap_or(url);
+		self.modify_request(params, Request::get(url)?)
 	}
 
 	fn get_home(&self, params: &Params) -> Result<HomeLayout> {
 		let home = self
 			.modify_request(params, Request::get(format!("{BASE_URL}/"))?)?
 			.html()?;
-		let show_locked = madara_settings::show_locked();
-
+		let links = |heading: &str| -> Vec<Link> {
+			swimlane_manga(&home, heading)
+				.into_iter()
+				.map(Into::into)
+				.collect()
+		};
+		let row = |title: &str, value| HomeComponent {
+			title: Some(title.into()),
+			subtitle: None,
+			value,
+		};
 		let mut components = Vec::new();
 
-		let featured = hero_entries(&home);
+		let featured = trending(&home, |text| self.get_manga_status(text));
 		if !featured.is_empty() {
-			components.push(HomeComponent {
-				title: Some("Trending".into()),
-				subtitle: None,
-				value: HomeComponentValue::BigScroller {
+			components.push(row(
+				"Trending",
+				HomeComponentValue::BigScroller {
 					entries: featured,
 					auto_scroll_interval: Some(6.0),
 				},
-			});
+			));
 		}
 
-		let trending_now: Vec<Link> = swimlane_manga(&home, "Trending Now")
-			.into_iter()
-			.map(Into::into)
-			.collect();
-		if !trending_now.is_empty() {
-			components.push(HomeComponent {
-				title: Some("Trending Now".into()),
-				subtitle: None,
-				value: HomeComponentValue::Scroller {
-					entries: trending_now,
-					listing: Some(listing("trending", "Trending Now")),
+		let popular = links("Popular Manga");
+		if !popular.is_empty() {
+			components.push(row(
+				"Popular Manga (Week)",
+				HomeComponentValue::MangaList {
+					ranking: true,
+					page_size: Some(4),
+					entries: popular,
+					listing: Some(listing("views", "Popular Manga")),
 				},
-			});
+			));
 		}
 
-		let latest = swimlane_latest(&home, "Latest Updates", show_locked);
+		for (heading, id) in [("Trending Now", "trending"), ("New Comics", "new-manga")] {
+			let entries = links(heading);
+			if !entries.is_empty() {
+				components.push(row(
+					heading,
+					HomeComponentValue::Scroller {
+						entries,
+						listing: Some(listing(id, heading)),
+					},
+				));
+			}
+		}
+
+		let latest = swimlane_latest(&home, "Latest Updates");
 		if !latest.is_empty() {
-			components.push(HomeComponent {
-				title: Some("Latest Updates".into()),
-				subtitle: None,
-				value: HomeComponentValue::MangaChapterList {
+			components.push(row(
+				"Latest Updates",
+				HomeComponentValue::MangaChapterList {
 					page_size: Some(5),
 					entries: latest,
 					listing: Some(listing("latest", "Latest Updates")),
 				},
-			});
+			));
 		}
 
-		let popular: Vec<Link> = swimlane_manga(&home, "Popular Manga")
-			.into_iter()
-			.map(Into::into)
-			.collect();
-		if !popular.is_empty() {
-			components.push(HomeComponent {
-				title: Some("Popular Manga".into()),
-				subtitle: None,
-				value: HomeComponentValue::Scroller {
-					entries: popular,
-					listing: Some(listing("views", "Popular Manga")),
-				},
-			});
-		}
-
-		let new_releases: Vec<Link> = swimlane_manga(&home, "New Releases")
-			.into_iter()
-			.map(Into::into)
-			.collect();
-		if !new_releases.is_empty() {
-			components.push(HomeComponent {
-				title: Some("New Releases".into()),
-				subtitle: None,
-				value: HomeComponentValue::Scroller {
-					entries: new_releases,
-					listing: Some(listing("new-manga", "New Releases")),
-				},
-			});
+		for heading in ["Smut", "Manhwa", "Manhua", "Action", "Manga", "Yaoi / BL"] {
+			let entries = links(heading);
+			if !entries.is_empty() {
+				components.push(row(
+					heading,
+					HomeComponentValue::Scroller {
+						entries,
+						listing: None,
+					},
+				));
+			}
 		}
 
 		Ok(HomeLayout { components })

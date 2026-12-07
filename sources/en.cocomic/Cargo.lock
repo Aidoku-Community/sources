@@ -139,7 +139,10 @@ version = "0.1.0"
 dependencies = [
  "aidoku",
  "aidoku-test",
+ "base64",
  "madara",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

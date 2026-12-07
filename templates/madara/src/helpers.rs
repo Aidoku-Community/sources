@@ -127,6 +127,17 @@ pub fn extract_between<'a>(s: &'a str, start: &str, end: &str) -> Option<&'a str
 	})
 }
 
+// The sort filter's values in order, which listings also name.
+pub const SORTS: [&str; 7] = [
+	"",
+	"latest",
+	"alphabet",
+	"rating",
+	"trending",
+	"views",
+	"new-manga",
+];
+
 pub fn get_search_request(
 	params: &Params,
 	query: Option<String>,
@@ -134,7 +145,7 @@ pub fn get_search_request(
 	filters: Vec<FilterValue>,
 ) -> Result<Request> {
 	let browse = !params.browse_path.is_empty()
-		&& query.as_deref().is_none_or(str::is_empty)
+		&& query.is_none()
 		&& filters
 			.iter()
 			.all(|filter| matches!(filter, FilterValue::Sort { .. }));
@@ -149,16 +160,11 @@ pub fn get_search_request(
 				adult = value;
 			}
 			FilterValue::Sort { id, index, .. } => {
-				let value = match index {
-					0 => "",
-					1 => "latest",
-					2 => "alphabet",
-					3 => "rating",
-					4 => "trending",
-					5 => "views",
-					6 => "new-manga",
-					_ => "",
-				};
+				let value = usize::try_from(index)
+					.ok()
+					.and_then(|index| SORTS.get(index))
+					.copied()
+					.unwrap_or_default();
 				qs.push(&id, Some(value));
 			}
 			FilterValue::Select { id, value } if !value.is_empty() => {
@@ -491,7 +497,10 @@ pub fn credits(html: &Document, selector: &str) -> Option<Vec<String>> {
 	for text in html.select(selector)?.filter_map(|el| el.text()) {
 		// Some sites keep every credit in one term ("Pome Plums, Hwa Yeon Jae, Monopoly").
 		for name in text.split(',').map(str::trim) {
-			if !name.is_empty() && !names.iter().any(|known| known == name) {
+			// Placeholders for a credit not yet known.
+			let placeholder =
+				name.eq_ignore_ascii_case("tba") || name.eq_ignore_ascii_case("updating");
+			if !name.is_empty() && !placeholder && !names.iter().any(|known| known == name) {
 				names.push(name.into());
 			}
 		}

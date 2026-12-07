@@ -1,12 +1,16 @@
 use aidoku::{
-	Chapter, Listing, ListingKind, Manga, MangaWithChapter,
+	Chapter, Listing, ListingKind, Manga, MangaStatus, MangaWithChapter,
 	alloc::{String, Vec, format},
 	imports::{
 		html::{Document, Element},
 		std::{current_date, parse_date, parse_date_with_options},
 	},
 };
+use base64::prelude::*;
 use madara::helpers::{self as madara_helpers, ElementImageAttr};
+use serde::Deserialize;
+
+use crate::models::Trending;
 
 pub const BASE_URL: &str = "https://cocomic.co";
 const CDN_URL: &str = "https://cdn2.cocomic.co";
@@ -36,14 +40,6 @@ pub fn abs_url(raw: &str) -> Option<String> {
 		return Some(format!("{CDN_URL}/{rest}"));
 	}
 	Some(resolved)
-}
-
-pub fn append_style_list(url: &str) -> String {
-	if url.contains("style=list") {
-		return String::from(url);
-	}
-	let sep = if url.contains('?') { '&' } else { '?' };
-	format!("{url}{sep}style=list")
 }
 
 pub fn parse_manga_chapter_path(value: &str) -> Option<(String, Option<String>)> {
@@ -110,58 +106,6 @@ pub fn listing_date(text: &str) -> Option<i64> {
 		.or_else(|| parse_date(trimmed, "yyyy-MM-dd"))
 }
 
-pub fn clean_chapter_title(raw: &str, number: Option<f32>) -> Option<String> {
-	let trimmed = raw.trim();
-	if trimmed.is_empty() {
-		return None;
-	}
-	let Some(num) = number else {
-		return Some(trimmed.into());
-	};
-	if trimmed
-		.parse::<f32>()
-		.ok()
-		.is_some_and(|n| (n - num).abs() < f32::EPSILON)
-	{
-		return None;
-	}
-	let rest = trimmed
-		.strip_prefix("Chapter")
-		.or_else(|| trimmed.strip_prefix("CHAPTER"))
-		.or_else(|| trimmed.strip_prefix("chapter"))
-		.or_else(|| trimmed.strip_prefix("Ch."))
-		.or_else(|| trimmed.strip_prefix("ch."))
-		.or_else(|| trimmed.strip_prefix("CH."))
-		.or_else(|| trimmed.strip_prefix("Ch "))
-		.or_else(|| trimmed.strip_prefix("ch "))
-		.or_else(|| trimmed.strip_prefix("Episode"))
-		.or_else(|| trimmed.strip_prefix("episode"))
-		.or_else(|| trimmed.strip_prefix("Ep."))
-		.or_else(|| trimmed.strip_prefix("ep."))
-		.or_else(|| trimmed.strip_prefix('#'))
-		.map(str::trim_start);
-	if let Some(after_prefix) = rest {
-		let after_num = after_prefix.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
-		let num_str = after_prefix
-			.strip_suffix(after_num)
-			.unwrap_or("")
-			.trim_end_matches('.');
-		if num_str
-			.parse::<f32>()
-			.ok()
-			.is_some_and(|n| (n - num).abs() < f32::EPSILON)
-		{
-			let tail = after_num
-				.trim_start_matches(|c: char| {
-					c.is_whitespace() || matches!(c, ':' | '-' | '–' | '—' | '|')
-				})
-				.trim();
-			return (!tail.is_empty()).then(|| tail.into());
-		}
-	}
-	Some(trimmed.into())
-}
-
 fn is_chapter_tag(lower: &str) -> bool {
 	let rest = lower
 		.strip_prefix("chapter")
@@ -191,13 +135,6 @@ pub fn is_valid_genre(label: &str) -> bool {
 			.any(|c| ('\u{F000}'..='\u{F8FF}').contains(&c))
 }
 
-fn style_image_url(style: &str) -> Option<String> {
-	let start = style.find("url(")? + 4;
-	let rest = &style[start..];
-	let end = rest.find(')')?;
-	abs_url(rest[..end].trim().trim_matches(['\'', '"']))
-}
-
 pub fn card_manga(item: &Element) -> Option<Manga> {
 	let link = item.select_first(
 		".asura-card-title, .swimlane-title, .post-title a, h3 a[href*='/manga/'], h4 a[href*='/manga/']",
@@ -218,57 +155,45 @@ pub fn card_manga(item: &Element) -> Option<Manga> {
 	})
 }
 
-pub fn hero_entries(document: &Document) -> Vec<Manga> {
-	let synopses: Vec<(String, String)> = document
-		.select(".hero-slide")
+// The page renders only the top trending series; the rest sit in a script, which
+// the site's cache may serve base64-encoded as a `data:` source.
+pub fn trending(document: &Document, status: impl Fn(&str) -> MangaStatus) -> Vec<Manga> {
+	const LIST: &str = "ccTrendingList=";
+	let list = document
+		.select("script")
 		.into_iter()
 		.flatten()
-		.filter_map(|slide| {
-			let href = slide.select_first(".hero-actions a")?.attr("href")?;
-			let (key, _) = parse_manga_chapter_path(&href)?;
-			let synopsis = slide
-				.select_first(".hero-synopsis")
-				.and_then(|el| el.text())
-				.map(|t| clean(&t))
-				.filter(|t| !t.is_empty())?;
-			Some((key, synopsis))
+		.find_map(|script| {
+			let text = match script.attr("src") {
+				Some(src) => {
+					let data = src.strip_prefix("data:text/javascript;base64,")?;
+					String::from_utf8(BASE64_STANDARD.decode(data).ok()?).ok()?
+				}
+				None => script.data().or_else(|| script.html())?,
+			};
+			let start = text.find(LIST)? + LIST.len();
+			Vec::<Trending>::deserialize(&mut serde_json::Deserializer::from_str(&text[start..]))
+				.ok()
 		})
-		.collect();
-
-	document
-		.select(".mobile-hero-slide")
-		.into_iter()
-		.flatten()
-		.filter_map(|slide| {
-			let href = slide.select_first(".mobile-hero-cta")?.attr("href")?;
-			let (key, _) = parse_manga_chapter_path(&href)?;
-			let title = slide
-				.select_first(".mobile-hero-title")
-				.and_then(|el| el.text())
-				.map(|t| clean(&t))
-				.filter(|t| !t.is_empty())?;
-			let cover = slide.attr("style").and_then(|s| style_image_url(&s));
-			let mut tags: Vec<String> = slide
-				.select(".m-genre")
+		.unwrap_or_default();
+	list.into_iter()
+		.filter_map(|item| {
+			let (key, _) = parse_manga_chapter_path(&item.url)?;
+			let mut tags: Vec<String> = item
+				.tags
 				.into_iter()
-				.flatten()
-				.filter_map(|el| el.text())
-				.map(|t| clean(&t))
-				.filter(|t| is_valid_genre(t))
+				.filter(|tag| is_valid_genre(tag))
 				.collect();
 			tags.sort_unstable();
 			tags.dedup();
-			let description = synopses
-				.iter()
-				.find(|(k, _)| *k == key)
-				.map(|(_, s)| s.clone());
 			Some(Manga {
 				url: Some(format!("{BASE_URL}{key}")),
 				key,
-				title,
-				cover,
-				description,
+				title: item.title,
+				cover: item.cover.as_deref().and_then(abs_url),
+				description: item.desc,
 				tags: (!tags.is_empty()).then_some(tags),
+				status: item.status.as_deref().map_or(MangaStatus::Unknown, &status),
 				..Default::default()
 			})
 		})
@@ -286,52 +211,42 @@ fn swimlane_section(document: &Document, heading: &str) -> Option<Element> {
 		})
 }
 
+// Popular Manga holds a lane per period; the first is the week's.
 pub fn swimlane_manga(document: &Document, heading: &str) -> Vec<Manga> {
 	swimlane_section(document, heading)
-		.and_then(|section| section.select(".mobile-swimlane-card"))
+		.and_then(|section| section.select_first(".swimlane-scroll-container"))
+		.and_then(|lane| lane.select(".mobile-swimlane-card"))
 		.into_iter()
 		.flatten()
 		.filter_map(|card| card_manga(&card))
 		.collect()
 }
 
-pub fn swimlane_latest(
-	document: &Document,
-	heading: &str,
-	show_locked: bool,
-) -> Vec<MangaWithChapter> {
+pub fn swimlane_latest(document: &Document, heading: &str) -> Vec<MangaWithChapter> {
 	swimlane_section(document, heading)
 		.and_then(|section| section.select(".mobile-swimlane-card"))
 		.into_iter()
 		.flatten()
 		.filter_map(|card| {
 			let manga = card_manga(&card)?;
-			let chapter = card.select_first(".swimlane-chap")?;
-			let locked =
-				chapter.has_class("premium") || card.select_first(".coin:not(.free)").is_some();
-			if locked && !show_locked {
-				return None;
-			}
+			let chapter = card.select_first("a.chapter-row")?;
 			let href = chapter.attr("abs:href").or_else(|| chapter.attr("href"))?;
-			// Cards whose `.swimlane-chap` links to the series page instead of a chapter have no reader page.
-			let (_, Some(ch_path)) = parse_manga_chapter_path(&href)? else {
+			let (_, Some(key)) = parse_manga_chapter_path(&href)? else {
 				return None;
 			};
-
-			let label = chapter.text().map(|text| clean(&text))?;
-			let date_uploaded = card
-				.select_first(".swimlane-time")
+			let label = chapter.select_first(".chapter-num")?.text()?;
+			let date_uploaded = chapter
+				.select_first(".chapter-time")
 				.and_then(|el| el.text())
 				.and_then(|text| listing_date(&text));
 			let chapter_number = madara_helpers::find_first_f32(&label);
 			Some(MangaWithChapter {
 				manga,
 				chapter: Chapter {
-					key: ch_path,
+					key,
 					chapter_number,
 					date_uploaded,
-					title: clean_chapter_title(&label, chapter_number),
-					locked,
+					title: madara_helpers::chapter_title(label, chapter_number),
 					..Default::default()
 				},
 			})
