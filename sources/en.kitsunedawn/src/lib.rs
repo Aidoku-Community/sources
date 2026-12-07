@@ -23,6 +23,7 @@ impl ImplLivewire for KitsuneDawn {
 				("Complete", Feed::Tab("complete"), Layout::Row),
 				("The Best", Feed::Heading, Layout::Ranked(5)),
 			],
+			mark_all_nsfw: true,
 			..Default::default()
 		}
 	}

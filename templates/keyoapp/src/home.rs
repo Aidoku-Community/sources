@@ -7,7 +7,8 @@ use crate::{
 	settings,
 };
 use aidoku::{
-	Chapter, HomeComponent, HomeComponentValue, HomeLayout, Link, Manga, MangaWithChapter,
+	Chapter, ContentRating, HomeComponent, HomeComponentValue, HomeLayout, Link, Manga,
+	MangaWithChapter,
 	alloc::{String, Vec},
 	helpers::string::StripPrefixOrSelf,
 	imports::{
@@ -257,7 +258,12 @@ pub fn parse_home_v2_rows(
 					})?
 				}
 				Layout::Big => {
-					let entries = v2_cards(&section, &params.base_url, big_card);
+					let mut entries = v2_cards(&section, &params.base_url, big_card);
+					if params.mark_all_nsfw {
+						for manga in &mut entries {
+							manga.content_rating = ContentRating::NSFW;
+						}
+					}
 					(!entries.is_empty()).then_some(HomeComponentValue::BigScroller {
 						entries,
 						auto_scroll_interval: None,

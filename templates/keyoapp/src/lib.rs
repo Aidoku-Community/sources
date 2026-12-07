@@ -24,6 +24,8 @@ pub struct Params {
 	pub hidden_rows: &'static [&'static str],
 	// The V2 or Livewire home, in order
 	pub home_rows: &'static [Section],
+	// For sites whose series are adult whatever their tags say
+	pub mark_all_nsfw: bool,
 }
 
 pub struct Keyoapp<T: Impl> {

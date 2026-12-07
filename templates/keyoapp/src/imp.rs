@@ -7,8 +7,8 @@ use crate::{
 	home::parse_home,
 };
 use aidoku::{
-	Chapter, DeepLinkResult, FilterValue, HomeLayout, Manga, MangaPageResult, Page, PageContent,
-	Result,
+	Chapter, ContentRating, DeepLinkResult, FilterValue, HomeLayout, Manga, MangaPageResult, Page,
+	PageContent, Result,
 	alloc::{String, Vec, vec},
 	helpers::string::{PlainText, StripPrefixOrSelf},
 	imports::html::{Document, Html},
@@ -165,13 +165,17 @@ pub trait Impl {
 			let keywords = html
 				.select_first("meta[name=keywords]")
 				.and_then(|meta| meta.attr("content"));
-			manga.content_rating = content_rating(
-				tags.iter().map(String::as_str).chain(
-					keywords
-						.iter()
-						.flat_map(|words| words.split(',').map(str::trim)),
-				),
-			);
+			manga.content_rating = if params.mark_all_nsfw {
+				ContentRating::NSFW
+			} else {
+				content_rating(
+					tags.iter().map(String::as_str).chain(
+						keywords
+							.iter()
+							.flat_map(|words| words.split(',').map(str::trim)),
+					),
+				)
+			};
 			manga.viewer = labelled(&html, "Type")
 				.map(|kind| viewer(&kind))
 				.unwrap_or_default();

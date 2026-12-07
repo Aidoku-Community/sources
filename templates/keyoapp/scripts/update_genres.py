@@ -80,7 +80,8 @@ def update_filters(filters_path, base_url):
         filters = json.load(f)
     genre_names, genre_ids = fetch_genres(base_url)
     for filter in filters:
-        if filter.get("isGenre"):
+        # main_genres is a genre filter too, but comes from another list
+        if filter.get("id") == "genre":
             filter["options"] = genre_names
             filter["ids"] = genre_ids
     with open(filters_path, "w") as f:

@@ -9,8 +9,8 @@ use crate::{
 	settings,
 };
 use aidoku::{
-	Chapter, DeepLinkResult, FilterValue, HomeLayout, Manga, MangaPageResult, Page, PageContent,
-	Result,
+	Chapter, ContentRating, DeepLinkResult, FilterValue, HomeLayout, Manga, MangaPageResult, Page,
+	PageContent, Result,
 	alloc::{String, Vec, string::ToString, vec},
 	helpers::{string::PlainText, uri::QueryParameters},
 	imports::{
@@ -131,7 +131,11 @@ pub trait ImplLivewire {
 					.flatten()
 					.filter_map(|link| link.text()),
 			);
-			manga.content_rating = content_rating(tags.iter().map(String::as_str));
+			manga.content_rating = if params.mark_all_nsfw {
+				ContentRating::NSFW
+			} else {
+				content_rating(tags.iter().map(String::as_str))
+			};
 			manga.tags = (!tags.is_empty()).then_some(tags);
 			manga.url = Some(url);
 		}
