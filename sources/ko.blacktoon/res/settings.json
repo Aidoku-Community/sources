@@ -2,20 +2,18 @@
 	{
 		"type": "group",
 		"title": "도메인 설정",
-		"footer": "한국에서 접속할 경우 HTTP 451 연결 오류가 뜹니다. VPN을 켠 상태로 아래 버튼으로 최신 링크를 가져오세요.",
+		"footer": "URL가 비워있을 경우 자동으로 작품 주소를 가져옵니다. 최신 링크를 가져오면 수동 지정이 해제됩니다.",
 		"items": [
 			{
-				"key": "baseUrl",
+				"key": "manualBaseUrl",
 				"type": "text",
 				"title": "URL",
-				"placeholder": "https://blacktoon428.com",
+				"placeholder": "",
 				"keyboardType": 3,
 				"returnKeyType": 9,
 				"autocorrectionDisabled": true,
 				"autocapitalizationType": 0,
-				"refreshes": [
-					"content"
-				]
+				"refreshes": ["content"]
 			},
 			{
 				"type": "button",
@@ -23,10 +21,8 @@
 				"title": "최신 링크 가져오기",
 				"notification": "fetchLatestUrl",
 				"confirmTitle": "링크 업데이트",
-				"confirmMessage": "최신 작품 주소를 찾아 URL 설정을 업데이트합니다.",
-				"refreshes": [
-					"content"
-				]
+				"confirmMessage": "최신 주소를 가져옵니다.",
+				"refreshes": ["content"]
 			}
 		]
 	}

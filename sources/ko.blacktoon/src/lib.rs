@@ -10,6 +10,7 @@ use aidoku::{
 	bail,
 	helpers::{element::ElementHelpers, uri::encode_uri},
 	imports::{
+		defaults::{DefaultValue, defaults_get, defaults_set},
 		error::Result,
 		net::{Request, TimeUnit, set_rate_limit},
 		std::send_partial_result,
@@ -22,17 +23,13 @@ mod models;
 
 use models::{ChapterItem, Hosts, SeriesItem};
 
+const MANUAL_URL_KEY: &str = "manualBaseUrl";
 const PAGE_SIZE: usize = 24;
 
 #[derive(Default)]
-struct BaseUrlCache {
-	configured: Option<String>,
-	discovered: Option<String>,
-}
-
-#[derive(Default)]
 pub struct BlackToon {
-	base_url: RefCell<BaseUrlCache>,
+	base_url: RefCell<Option<Result<String>>>,
+	manual_url: RefCell<Option<String>>,
 	hosts: RefCell<Option<Hosts>>,
 	ongoing_series: RefCell<Option<Vec<SeriesItem>>>,
 	completed_series: RefCell<Option<Vec<SeriesItem>>>,
@@ -45,29 +42,23 @@ fn normalize_search(text: &str) -> String {
 }
 
 impl BlackToon {
-	fn current_base_url(&self) -> Ref<'_, str> {
-		let configured = helpers::configured_base_url();
+	fn current_base_url(&self) -> Result<String> {
+		let configured =
+			defaults_get::<String>(MANUAL_URL_KEY).filter(|url| !url.trim().is_empty());
+		let mut manual = self.manual_url.borrow_mut();
 		let mut cache = self.base_url.borrow_mut();
-		if cache.configured != configured {
+		if *manual != configured {
+			*manual = configured;
+			*cache = None;
 			self.clear_content_cache();
-			cache.configured = configured;
-			cache.discovered = None;
 		}
-		if cache.configured.is_none() && cache.discovered.is_none() {
-			cache.discovered = helpers::discover_base_url();
-			if cache.discovered.is_some() {
-				// A previous discovery failure may have populated the fallback domain's cache.
-				self.clear_content_cache();
-			}
-		}
-		drop(cache);
-		Ref::map(self.base_url.borrow(), |cache| {
-			cache
-				.configured
-				.as_deref()
-				.or(cache.discovered.as_deref())
-				.unwrap_or(helpers::DEFAULT_BASE_URL)
-		})
+		let url = cache.take().unwrap_or_else(|| match manual.as_deref() {
+			Some(url) => helpers::work_site_origin(url.trim())
+				.ok_or_else(|| aidoku::error!("URL에 블랙툰 작품 사이트 주소를 입력해 주세요.")),
+			None => helpers::discover_base_url(),
+		})?;
+		*cache = Some(Ok(url.clone()));
+		Ok(url)
 	}
 
 	fn clear_content_cache(&self) {
@@ -76,11 +67,11 @@ impl BlackToon {
 		*self.completed_series.borrow_mut() = None;
 	}
 
-	fn get_hosts(&self, base_url: &str) -> Ref<'_, Hosts> {
+	fn get_hosts(&self, base_url: &str) -> Result<Ref<'_, Hosts>> {
 		if self.hosts.borrow().is_none() {
-			*self.hosts.borrow_mut() = Some(helpers::fetch_hosts(base_url));
+			*self.hosts.borrow_mut() = Some(helpers::fetch_hosts(base_url)?);
 		}
-		Ref::map(self.hosts.borrow(), |h| h.as_ref().unwrap())
+		Ok(Ref::map(self.hosts.borrow(), |h| h.as_ref().unwrap()))
 	}
 
 	fn ensure_series(&self, completed: bool, base_url: &str) -> Result<()> {
@@ -97,11 +88,11 @@ impl BlackToon {
 		} else {
 			"webtoon_1.js"
 		};
-		let hosts = self.get_hosts(base_url);
+		let hosts = self.get_hosts(base_url)?;
 		let url = format!("{}/{file}", hosts.webtoon);
 		drop(hosts);
 
-		let items = helpers::fetch_series_list(&url, base_url)?;
+		let items = helpers::fetch_list(&url, base_url, "작품 목록")?;
 		*cache.borrow_mut() = Some(items);
 		Ok(())
 	}
@@ -119,7 +110,7 @@ impl Source for BlackToon {
 		page: i32,
 		filters: Vec<FilterValue>,
 	) -> Result<MangaPageResult> {
-		let base_url = self.current_base_url();
+		let base_url = self.current_base_url()?;
 
 		let mut sort_index = 0; // 0: 최신순, 1: 인기순
 		let mut weekday = String::new();
@@ -226,7 +217,7 @@ impl Source for BlackToon {
 		}
 
 		let end = (start + PAGE_SIZE).min(total);
-		let hosts = self.get_hosts(&base_url);
+		let hosts = self.get_hosts(&base_url)?;
 		let entries: Vec<Manga> = filtered[start..end]
 			.iter()
 			.map(|item| item.to_manga(&hosts.image))
@@ -244,11 +235,11 @@ impl Source for BlackToon {
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
-		let base_url = self.current_base_url();
+		let base_url = self.current_base_url()?;
 
 		if needs_details {
 			let url = format!("{base_url}/webtoon/{}.html", manga.key);
-			let html = helpers::request_with_referer(&url, &base_url)?.html()?;
+			let html = helpers::fetch_html(&url, &base_url, "작품 상세")?;
 
 			if let Some(title) = html
 				.select_first(".col-12.col-sm-5.col-md-5 h3, h3 b, h3")
@@ -361,7 +352,7 @@ impl Source for BlackToon {
 				aidoku::MangaStatus::Ongoing
 			};
 
-			let hosts = self.get_hosts(&base_url);
+			let hosts = self.get_hosts(&base_url)?;
 			if let Some(o_src) = html
 				.select_first("img.thumb2[o_src]")
 				.and_then(|img| img.attr("o_src"))
@@ -382,14 +373,10 @@ impl Source for BlackToon {
 		}
 
 		if needs_chapters {
-			let hosts = self.get_hosts(&base_url);
+			let hosts = self.get_hosts(&base_url)?;
 			let url = format!("{}/data/toonlist/{}.js", hosts.toon_list, manga.key);
 			drop(hosts);
-			let content = helpers::request_with_referer(&url, &base_url)?.string()?;
-			let Some(json_str) = helpers::extract_js_array(&content) else {
-				bail!("회차 목록 데이터를 불러올 수 없습니다.");
-			};
-			let items: Vec<ChapterItem> = serde_json::from_str(json_str)?;
+			let items: Vec<ChapterItem> = helpers::fetch_list(&url, &base_url, "회차 목록")?;
 
 			let chapters: Vec<Chapter> = items
 				.into_iter()
@@ -411,10 +398,10 @@ impl Source for BlackToon {
 	}
 
 	fn get_page_list(&self, manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		let base_url = self.current_base_url();
-		let hosts = self.get_hosts(&base_url);
+		let base_url = self.current_base_url()?;
+		let hosts = self.get_hosts(&base_url)?;
 		let url = format!("{base_url}/webtoons/{}/{}.html", manga.key, chapter.key);
-		let html = helpers::request_with_referer(&url, &base_url)?.html()?;
+		let html = helpers::fetch_html(&url, &base_url, "회차 본문")?;
 
 		let Some(imgs) = html.select("#toon_content_imgs img") else {
 			bail!("회차 이미지를 불러올 수 없습니다.");
@@ -450,13 +437,13 @@ impl Source for BlackToon {
 
 impl BaseUrlProvider for BlackToon {
 	fn get_base_url(&self) -> Result<String> {
-		Ok(String::from(&*self.current_base_url()))
+		self.current_base_url()
 	}
 }
 
 impl ImageRequestProvider for BlackToon {
 	fn get_image_request(&self, url: String, _context: Option<PageContext>) -> Result<Request> {
-		helpers::request_with_referer(&url, helpers::DEFAULT_BASE_URL)
+		helpers::request_with_referer(&url, &self.current_base_url()?)
 	}
 }
 
@@ -483,12 +470,16 @@ impl DeepLinkHandler for BlackToon {
 
 impl NotificationHandler for BlackToon {
 	fn handle_notification(&self, notification: String) {
-		if notification == "fetchLatestUrl"
-			&& let Some(final_url) = helpers::discover_base_url()
-		{
-			helpers::set_base_url(final_url);
+		if notification == "fetchLatestUrl" {
 			self.clear_content_cache();
-			*self.base_url.borrow_mut() = BaseUrlCache::default();
+			let result = helpers::discover_base_url();
+			if result.is_ok() {
+				defaults_set(MANUAL_URL_KEY, DefaultValue::String(String::new()));
+				*self.manual_url.borrow_mut() = None;
+			} else if let Err(error) = &result {
+				aidoku::println!("최신 링크 새로고침 실패: {error:?}");
+			}
+			*self.base_url.borrow_mut() = Some(result);
 		}
 	}
 }

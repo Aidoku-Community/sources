@@ -4,10 +4,7 @@
 		"id": "sort",
 		"title": "정렬",
 		"canAscend": false,
-		"options": [
-			"최신순",
-			"인기순"
-		]
+		"options": ["최신순", "인기순"]
 	},
 	{
 		"type": "select",
