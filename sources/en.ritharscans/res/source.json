@@ -1,0 +1,13 @@
+{
+	"info": {
+		"id": "en.ritharscans",
+		"name": "Ritharscans",
+		"version": 1,
+		"url": "https://ritharscans.com",
+		"contentRating": 0,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	}
+}

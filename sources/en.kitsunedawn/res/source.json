@@ -1,0 +1,13 @@
+{
+	"info": {
+		"id": "en.kitsunedawn",
+		"name": "Kitsune Dawn",
+		"version": 1,
+		"url": "https://kitsunedawn.com",
+		"contentRating": 2,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	}
+}

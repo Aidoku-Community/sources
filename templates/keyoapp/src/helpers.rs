@@ -1,6 +1,6 @@
 use aidoku::{
 	Chapter, ContentRating, Manga, MangaStatus, Result, Viewer,
-	alloc::{String, Vec, string::ToString},
+	alloc::{String, Vec},
 	helpers::string::StripPrefixOrSelf,
 	imports::{
 		html::{Document, Element, Kind},
@@ -19,6 +19,26 @@ pub fn fetch(url: &str) -> Result<Response> {
 		bail!("HTTP {status}");
 	}
 	Ok(response)
+}
+
+// A page that fails is logged and left out, so only its row drops
+pub fn fetch_all(urls: &[String]) -> Result<Vec<Option<Response>>> {
+	let mut requests = Vec::new();
+	for url in urls {
+		requests.push(Request::get(url)?);
+	}
+	Ok(Request::send_all(requests)
+		.into_iter()
+		.zip(urls)
+		.map(|(response, url)| {
+			let response = response.ok()?;
+			if !(200..300).contains(&response.status_code()) {
+				log_response(&response, url);
+				return None;
+			}
+			Some(response)
+		})
+		.collect())
 }
 
 pub fn fetch_json<T: DeserializeOwned>(url: &str) -> Result<T> {
@@ -68,25 +88,60 @@ pub fn labelled(html: &Document, label: &str) -> Option<String> {
 	html.select("div.grid")?.find_map(|block| {
 		let mut children = block.children();
 		let name = children.next()?.select_first("span")?.text()?;
-		if name.trim() != label {
+		if name != label {
 			return None;
 		}
-		children
-			.next()?
-			.text()
-			.map(|text| text.trim().to_string())
-			.filter(|text| !text.is_empty())
+		children.next()?.text().filter(|text| !text.is_empty())
 	})
 }
 
 pub fn names(text: &str) -> Option<Vec<String>> {
 	let mut names: Vec<String> = Vec::new();
-	for name in text.split([',', '&']).map(str::trim) {
+	for name in text.split([',', '&', '/']).map(str::trim) {
 		if !name.is_empty() && !names.iter().any(|existing| existing == name) {
 			names.push(name.into());
 		}
 	}
 	(!names.is_empty()).then_some(names)
+}
+
+// Reader shorthand ("ml" is male lead) that the sites' genre lists show in capitals
+const ACRONYMS: [&str; 5] = ["fl", "jk", "mc", "ml", "sf"];
+
+// Some tags arrive lowercase and are capitalised only with CSS; site order is kept
+pub fn tags(names: impl Iterator<Item = String>) -> Vec<String> {
+	let mut tags: Vec<String> = Vec::new();
+	for name in names {
+		let name = name.trim();
+		if name.is_empty()
+			|| tags
+				.iter()
+				.any(|tag| tag.to_lowercase() == name.to_lowercase())
+		{
+			continue;
+		}
+		if name.chars().any(char::is_uppercase) {
+			tags.push(name.into());
+			continue;
+		}
+		let mut tag = String::with_capacity(name.len());
+		for word in name.split_inclusive([' ', '/', '(']) {
+			let core = word
+				.split(|c: char| !c.is_alphanumeric())
+				.next()
+				.unwrap_or_default();
+			if ACRONYMS.contains(&core) {
+				tag.push_str(&core.to_uppercase());
+				tag.push_str(&word[core.len()..]);
+			} else {
+				let mut chars = word.chars();
+				tag.extend(chars.next().into_iter().flat_map(char::to_uppercase));
+				tag.push_str(chars.as_str());
+			}
+		}
+		tags.push(tag);
+	}
+	tags
 }
 
 pub fn series_key(path: &str) -> Option<String> {
@@ -99,11 +154,11 @@ pub fn series_key(path: &str) -> Option<String> {
 }
 
 pub fn status(text: &str) -> MangaStatus {
-	match text.to_lowercase().as_str() {
+	match text.to_lowercase().trim_end_matches(" series") {
 		"ongoing" => MangaStatus::Ongoing,
 		"completed" => MangaStatus::Completed,
 		"dropped" => MangaStatus::Cancelled,
-		"hiatus" | "paused" => MangaStatus::Hiatus,
+		"hiatus" | "paused" | "on hold" => MangaStatus::Hiatus,
 		_ => MangaStatus::Unknown,
 	}
 }
@@ -140,6 +195,12 @@ pub fn chapter_date(text: &str) -> Option<i64> {
 		60 * 60
 	} else if unit.starts_with('d') {
 		24 * 60 * 60
+	} else if unit.starts_with('w') {
+		7 * 24 * 60 * 60
+	} else if unit.starts_with("mo") {
+		30 * 24 * 60 * 60
+	} else if unit.starts_with('y') {
+		365 * 24 * 60 * 60
 	} else {
 		return None;
 	};
@@ -149,10 +210,16 @@ pub fn chapter_date(text: &str) -> Option<i64> {
 pub fn content_rating<'a>(tags: impl Iterator<Item = &'a str>) -> ContentRating {
 	let mut rating = ContentRating::Safe;
 	for tag in tags {
-		match tag.to_ascii_lowercase().as_str() {
-			"adult" | "smut" | "hentai" => return ContentRating::NSFW,
-			"ecchi" | "mature" => rating = ContentRating::Suggestive,
-			_ => {}
+		let tag = tag.to_ascii_lowercase();
+		// Sites also tag "Mature (18+)" and "Smut Anthology"
+		if matches!(tag.as_str(), "adult" | "hentai")
+			|| tag.starts_with("smut")
+			|| tag.contains("18+")
+		{
+			return ContentRating::NSFW;
+		}
+		if matches!(tag.as_str(), "ecchi" | "mature") {
+			rating = ContentRating::Suggestive;
 		}
 	}
 	rating
@@ -259,7 +326,6 @@ fn inline_markdown(element: &Element, output: &mut String) {
 }
 
 pub fn chapter_from_link(link: &Element, base_url: &str) -> Option<Chapter> {
-	// Coin chapters require login; upcoming chapters cannot be read yet.
 	if link.select_first("img[alt=Coin]").is_some()
 		|| link.select("span").is_some_and(|mut spans| {
 			spans.any(|span| {
@@ -294,9 +360,7 @@ pub fn manga_from_page(html: &Document) -> Option<Manga> {
 			.select_first("h1.l2-title")
 			.or_else(|| html.select_first("h1"))?
 			.text()
-			.filter(|title| !title.trim().is_empty())?
-			.trim()
-			.into(),
+			.filter(|title| !title.is_empty())?,
 		cover: html
 			.select_first(".l2-poster img")
 			.and_then(|image| image.attr("data-src"))
@@ -311,14 +375,56 @@ pub fn manga_from_page(html: &Document) -> Option<Manga> {
 pub fn labelled_block(html: &Document, label: &str) -> Option<String> {
 	html.select("div.bg-surface.rounded-lg")?.find_map(|block| {
 		let name = block.select_first(".text-xs")?.text()?;
-		if name.trim() != label {
+		if name != label {
 			return None;
 		}
 		block
 			.select_first("span.text-sm")?
 			.text()
-			.map(|value| value.trim().to_string())
 			.filter(|value| !value.is_empty())
+	})
+}
+
+// A third series layout lists each name beside its role
+pub fn credits(html: &Document, role: &str) -> Option<Vec<String>> {
+	let people: Vec<String> = html
+		.select(".l3-person")?
+		.filter(|person| {
+			person
+				.select_first(".l3-role")
+				.and_then(|label| label.text())
+				.is_some_and(|label| label == role)
+		})
+		.filter_map(|person| person.select_first(".truncate")?.text())
+		.collect();
+	names(&people.join(","))
+}
+
+// Livewire lists link absolutely and chapter pages relatively
+pub fn livewire_path(href: &str, base_url: &str) -> String {
+	let path = href.strip_prefix_or_self(base_url);
+	path.split(['?', '#'])
+		.next()
+		.unwrap_or_default()
+		.trim_end_matches('/')
+		.into()
+}
+
+// Livewire cards link cover and title; only the cover link has an image
+pub fn manga_from_cover_link(link: &Element, base_url: &str) -> Option<Manga> {
+	let key = livewire_path(&link.attr("href")?, base_url);
+	if !key.starts_with("/series/") {
+		return None;
+	}
+	Some(Manga {
+		cover: Some(link.select_first("img")?.attr("src")?),
+		key,
+		title: link
+			.attr("title")
+			.filter(|title| !title.trim().is_empty())?
+			.trim()
+			.into(),
+		..Default::default()
 	})
 }
 

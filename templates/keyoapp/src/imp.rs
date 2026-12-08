@@ -7,8 +7,8 @@ use crate::{
 	home::parse_home,
 };
 use aidoku::{
-	Chapter, DeepLinkResult, FilterValue, HomeLayout, Manga, MangaPageResult, Page, PageContent,
-	Result,
+	Chapter, ContentRating, DeepLinkResult, FilterValue, HomeLayout, Manga, MangaPageResult, Page,
+	PageContent, Result,
 	alloc::{String, Vec, vec},
 	helpers::string::{PlainText, StripPrefixOrSelf},
 	imports::html::{Document, Html},
@@ -131,7 +131,7 @@ pub trait Impl {
 		let Some(title) = html
 			.select_first("div.grid > h1")
 			.and_then(|h1| h1.text())
-			.filter(|title| !title.trim().is_empty())
+			.filter(|title| !title.is_empty())
 		else {
 			log_response(&response, &url);
 			bail!("Series not found");
@@ -146,7 +146,7 @@ pub trait Impl {
 			manga.description = html
 				.select_first("#expand_content, div.overflow-hidden > p[style*='white-space']")
 				.and_then(|description| description.text())
-				.map(|description| description.trim().escape_markdown())
+				.map(|description| description.escape_markdown())
 				.filter(|description| !description.is_empty());
 			manga.authors = labelled(&html, "Author").and_then(|author| names(&author));
 			manga.artists = labelled(&html, "Artist").and_then(|artist| names(&artist));
@@ -165,13 +165,17 @@ pub trait Impl {
 			let keywords = html
 				.select_first("meta[name=keywords]")
 				.and_then(|meta| meta.attr("content"));
-			manga.content_rating = content_rating(
-				tags.iter().map(String::as_str).chain(
-					keywords
-						.iter()
-						.flat_map(|words| words.split(',').map(str::trim)),
-				),
-			);
+			manga.content_rating = if params.mark_all_nsfw {
+				ContentRating::NSFW
+			} else {
+				content_rating(
+					tags.iter().map(String::as_str).chain(
+						keywords
+							.iter()
+							.flat_map(|words| words.split(',').map(str::trim)),
+					),
+				)
+			};
 			manga.viewer = labelled(&html, "Type")
 				.map(|kind| viewer(&kind))
 				.unwrap_or_default();

@@ -1,0 +1,132 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"title": "Sort by",
+		"canAscend": false,
+		"options": [
+			"Default",
+			"Latest",
+			"Oldest",
+			"Popular",
+			"Most Viewed",
+			"Most Rated"
+		]
+	},
+	{
+		"type": "select",
+		"id": "status",
+		"title": "Status",
+		"options": [
+			"All",
+			"Ongoing",
+			"Completed",
+			"Dropped",
+			"On Hold",
+			"Soon"
+		],
+		"ids": [
+			"",
+			"ongoing",
+			"completed",
+			"droped",
+			"onhold",
+			"soon"
+		]
+	},
+	{
+		"type": "select",
+		"id": "type",
+		"title": "Type",
+		"options": [
+			"All",
+			"Manhwa",
+			"Manhua",
+			"Manga",
+			"Comic",
+			"Anthology"
+		],
+		"ids": [
+			"",
+			"manhwa",
+			"manhua",
+			"manga",
+			"comic",
+			"anthology"
+		]
+	},
+	{
+		"type": "select",
+		"id": "main_genres",
+		"title": "Main Genre",
+		"isGenre": true,
+		"options": [
+			"All",
+			"Romance",
+			"Action",
+			"Manga"
+		],
+		"ids": [
+			"",
+			"romance",
+			"action",
+			"manga"
+		]
+	},
+	{
+		"type": "select",
+		"id": "genre",
+		"title": "Genres",
+		"isGenre": true,
+		"options": [
+			"All",
+			"Action",
+			"Seinen",
+			"Fantasy",
+			"Comedy",
+			"Romance",
+			"Shounen",
+			"Reincarnation",
+			"Supernatural",
+			"Adventure",
+			"Drama",
+			"Isekai",
+			"Slice Of Life",
+			"Harem",
+			"School Life",
+			"Mystery",
+			"Magic",
+			"Sci-Fi",
+			"Anti-Hero",
+			"Survival",
+			"Dark Fantasy",
+			"Demons",
+			"Historical"
+		],
+		"ids": [
+			"",
+			"1",
+			"3",
+			"4",
+			"5",
+			"7",
+			"8",
+			"15",
+			"20",
+			"2",
+			"6",
+			"9",
+			"10",
+			"11",
+			"12",
+			"13",
+			"14",
+			"16",
+			"17",
+			"18",
+			"19",
+			"21",
+			"22"
+		]
+	}
+]

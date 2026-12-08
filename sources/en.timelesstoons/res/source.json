@@ -2,12 +2,16 @@
 	"info": {
 		"id": "en.timelesstoons",
 		"name": "Timeless Toons",
-		"version": 1,
-		"url": "https://timelesstoons.org",
+		"version": 2,
+		"url": "https://timelesstoons.net",
 		"contentRating": 0,
 		"languages": [
 			"en"
 		],
 		"minAppVersion": "0.8.3"
+	},
+	"config": {
+		"breakingChangeVersion": 2,
+		"supportsTagSearch": true
 	}
 }
