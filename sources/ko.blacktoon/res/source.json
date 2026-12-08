@@ -2,17 +2,10 @@
 	"info": {
 		"id": "ko.blacktoon",
 		"name": "블랙툰",
-		"altNames": [
-			"Blacktoon"
-		],
-		"version": 1,
-		"languages": [
-			"ko"
-		],
-		"urls": [
-			"https://blacktoon428.com",
-			"https://blacktoon.me"
-		],
+		"altNames": ["Blacktoon"],
+		"version": 2,
+		"languages": ["ko"],
+		"urls": ["https://www.blacktooninfo.com/blacktoon-link"],
 		"contentRating": 2,
 		"minAppVersion": "0.8.3"
 	},
