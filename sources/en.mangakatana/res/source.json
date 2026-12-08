@@ -1,0 +1,27 @@
+{
+	"info": {
+		"id": "en.mangakatana",
+		"name": "MangaKatana",
+		"version": 4,
+		"url": "https://mangakatana.com",
+		"minAppVersion": "0.7.1",
+		"contentRating": 1,
+		"languages": [
+			"en"
+		]
+	},
+	"config": {
+		"supportsAuthorSearch": true,
+		"breakingChangeVersion": 4
+	},
+	"listings": [
+		{
+			"id": "latest",
+			"name": "Latest Updates"
+		},
+		{
+			"id": "new",
+			"name": "New Manga"
+		}
+	]
+}
