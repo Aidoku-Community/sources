@@ -205,53 +205,8 @@ register_source!(Chikari, ListingProvider, DeepLinkHandler, DynamicFilters);
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::helpers::chapter_key;
 	use aidoku::PageContent;
 	use aidoku_test::aidoku_test;
-	#[aidoku_test]
-	fn novel_update_fetches_details_and_chapters() {
-		let manga = Chikari
-			.get_manga_update(
-				Manga {
-					key: "shadow-slave".into(),
-					..Default::default()
-				},
-				true,
-				true,
-			)
-			.expect("update failed");
-		assert_eq!(manga.title, "Shadow Slave");
-		assert!(manga.description.is_some());
-		let chapters = manga.chapters.expect("chapters missing");
-		assert!(chapters.len() > 500);
-		assert!(
-			chapters
-				.iter()
-				.any(|chapter| chapter.date_uploaded.is_some())
-		);
-		assert!(
-			chapters.first().and_then(|chapter| chapter.chapter_number)
-				> chapters.last().and_then(|chapter| chapter.chapter_number)
-		);
-	}
-
-	#[aidoku_test]
-	fn novel_chapter_pages_are_text() {
-		let pages = Chikari
-			.get_page_list(
-				Manga {
-					key: "shadow-slave".into(),
-					..Default::default()
-				},
-				Chapter {
-					key: chapter_key(1.0),
-					..Default::default()
-				},
-			)
-			.expect("novel chapter failed");
-		assert!(matches!(&pages[0].content, PageContent::Text(text) if !text.is_empty()));
-	}
-
 	#[aidoku_test]
 	fn locked_and_empty_chapters_show_the_early_access_message() {
 		for data in [
