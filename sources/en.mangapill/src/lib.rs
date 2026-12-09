@@ -126,10 +126,7 @@ impl Source for MangaPill {
 }
 
 impl ListingProvider for MangaPill {
-	fn get_manga_list(&self, listing: Listing, page: i32) -> Result<MangaPageResult> {
-		if page > 1 {
-			return Ok(MangaPageResult::default());
-		}
+	fn get_manga_list(&self, listing: Listing, _page: i32) -> Result<MangaPageResult> {
 		let url = match listing.id.as_str() {
 			"chapters" => format!("{BASE_URL}/chapters"),
 			"new" => format!("{BASE_URL}/mangas/new"),
