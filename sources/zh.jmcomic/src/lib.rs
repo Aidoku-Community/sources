@@ -131,7 +131,11 @@ impl Source for JMComic {
 			return novel::pages(&api, &manga.key, &chapter.key);
 		}
 
-		let resp: ChapterResp = api.get(&net::url::chapter(&chapter.key))?;
+		// individual domains intermittently return empty images for valid chapters
+		let resp = api
+			.get_with_mirrors(&net::url::chapter(&chapter.key), |resp: &ChapterResp| {
+				!resp.images.is_empty()
+			})?;
 		if resp.images.is_empty() {
 			let album: AlbumResp = api.get(&net::url::album(&manga.key))?;
 			return unserved(album.is_unpaid());

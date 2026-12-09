@@ -13,7 +13,7 @@ use aidoku::{
 	},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use core::cell::Cell;
+use core::cell::{Cell, RefCell};
 use serde::de::DeserializeOwned;
 
 use crate::models::{ApiOuter, AuthData, BlockState, DomainRefreshResp, SearchResp, SettingData};
@@ -26,11 +26,8 @@ const DOMAIN_REFRESH_URLS: [&str; 3] = [
 ];
 const DOMAIN_REFRESH_SECRET: &str = "diosfjckwpqpdfjkvnqQjsik";
 
-const JM_VERSION: &str = "2.1.11";
+const JM_VERSION: &str = "2.1.15";
 const JM_SECRET: &str = "185Hcomic3PAPP7R";
-
-// image CDN server preference order
-const PREFERRED_IMAGE_SHUNTS: [u8; 4] = [3, 2, 4, 1];
 
 fn normalize_cdn_base(url: &str) -> Option<String> {
 	let url = url.trim().trim_end_matches('/');
@@ -47,7 +44,8 @@ fn normalize_domain(domain: &str) -> Option<String> {
 }
 
 pub struct ApiContext {
-	domain: String,
+	domain: RefCell<String>,
+	mirrors: RefCell<Vec<String>>,
 	pub cdn_base: String,
 	failed: Cell<bool>,
 }
@@ -90,7 +88,7 @@ impl ApiContext {
 
 	pub fn login(&self, username: &str, password: &str) -> Result<AuthData> {
 		let ts = current_ts();
-		let url = format!("https://{}{}", self.domain, url::login_path());
+		let url = format!("https://{}{}", self.domain.borrow(), url::login_path());
 		let body = format!(
 			"username={}&password={}",
 			encode_uri_component(username),
@@ -110,10 +108,64 @@ impl ApiContext {
 		!self.failed.get()
 	}
 
+	// CDN hosts work across API domains, so reuse cdn_base without /setting
+	pub fn get_with_mirrors<T: DeserializeOwned>(
+		&self,
+		path: &str,
+		accept: impl Fn(&T) -> bool,
+	) -> Result<T> {
+		let mut fallback = match self.get::<T>(path) {
+			Ok(resp) if accept(&resp) => return Ok(resp),
+			Ok(resp) => Ok((resp, None)),
+			Err(err) if self.is_usable() => return Err(err),
+			Err(err) => Err(err),
+		};
+		let auth = settings::get_auth();
+		let token = auth.as_ref().map(|auth| auth.jwt_token.as_str());
+		let len = self.mirrors.borrow().len();
+		for i in 0..len {
+			let ts = current_ts();
+			let req = {
+				let mirrors = self.mirrors.borrow();
+				let Some(domain) = mirrors.get(i) else {
+					continue;
+				};
+				get_request_on_domain(domain, path, ts, token)
+			};
+			let Ok(resp) = req
+				.and_then(|r| envelope(r.send()))
+				.and_then(|outer| decode::<T>(outer, ts))
+			else {
+				continue;
+			};
+			if accept(&resp) {
+				self.promote(i);
+				return Ok(resp);
+			}
+			if fallback.is_err() {
+				fallback = Ok((resp, Some(i)));
+			}
+		}
+		let (resp, mirror) = fallback?;
+		if let Some(i) = mirror {
+			self.promote(i);
+		}
+		Ok(resp)
+	}
+
+	fn promote(&self, i: usize) {
+		let mut mirrors = self.mirrors.borrow_mut();
+		if let Some(next) = mirrors.get_mut(i) {
+			core::mem::swap(&mut *self.domain.borrow_mut(), next);
+			mirrors.rotate_left(i + 1);
+			self.failed.set(false);
+		}
+	}
+
 	fn request(&self, path: &str, ts: u64) -> Result<Request> {
 		let auth = settings::get_auth();
 		get_request_on_domain(
-			&self.domain,
+			&self.domain.borrow(),
 			path,
 			ts,
 			auth.as_ref().map(|auth| auth.jwt_token.as_str()),
@@ -126,25 +178,29 @@ impl ApiContext {
 }
 
 pub fn context(failed: Option<&ApiContext>) -> Result<ApiContext> {
-	let ts = current_ts();
 	let mut domains = fetch_domain_candidates();
-	if let Some(i) = failed.and_then(|api| domains.iter().position(|d| *d == api.domain)) {
+	if let Some(i) = failed.and_then(|api| {
+		let domain = api.domain.borrow();
+		domains.iter().position(|d| *d == *domain)
+	}) {
 		domains.rotate_left(i + 1);
 	}
-	for domain in domains {
-		for shunt in PREFERRED_IMAGE_SHUNTS {
-			let setting = get_request_on_domain(&domain, &url::setting_path(shunt), ts, None)
-				.and_then(|request| envelope(request.send()))
-				.and_then(|outer| decode::<SettingData>(outer, ts));
-			if let Ok(setting) = setting
-				&& let Some(cdn_base) = setting.img_host.as_deref().and_then(normalize_cdn_base)
-			{
-				return Ok(ApiContext {
-					domain,
-					cdn_base,
-					failed: Cell::default(),
-				});
-			}
+	if let Some((i, cdn_base)) = domains.iter().enumerate().find_map(|(i, domain)| {
+		let ts = current_ts();
+		let setting = get_request_on_domain(domain, url::setting_path(), ts, None)
+			.and_then(|request| envelope(request.send()))
+			.and_then(|outer| decode::<SettingData>(outer, ts))
+			.ok()?;
+		Some((i, setting.img_host.as_deref().and_then(normalize_cdn_base)?))
+	}) {
+		domains.rotate_left(i + 1);
+		if let Some(domain) = domains.pop() {
+			return Ok(ApiContext {
+				domain: RefCell::new(domain),
+				mirrors: RefCell::new(domains),
+				cdn_base,
+				failed: Cell::default(),
+			});
 		}
 	}
 	bail!("目前所有網域都暫時無法使用")
@@ -220,8 +276,8 @@ pub mod url {
 		format!("/novelchapters?ncid={id}")
 	}
 
-	pub fn setting_path(shunt: u8) -> String {
-		format!("/setting?app_img_shunt={shunt}")
+	pub fn setting_path() -> &'static str {
+		"/setting"
 	}
 
 	pub fn login_path() -> &'static str {
