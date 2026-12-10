@@ -16,7 +16,8 @@ mod parser;
 mod settings;
 use helpers::{
 	BASE_URL, LibraryParams, chapter_key, chapter_url, check_age_gate, fetch, fetch_html,
-	fetch_html_as_minor, latest_listing, library_url, manga_key, manga_url, popular_listing,
+	fetch_html_as_minor, follow_reader_redirect, latest_listing, library_url, manga_key, manga_url,
+	popular_listing,
 };
 use parser::{
 	parse_chapters, parse_hero, parse_home_section, parse_library, parse_manga_cards,
@@ -107,7 +108,7 @@ impl Source for Rncalation {
 	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
 		let (response, html) = fetch(&chapter_url(&chapter.key))?;
 		check_age_gate(&response)?;
-		let urls = parse_page_urls(&html);
+		let urls = parse_page_urls(&follow_reader_redirect(html)?);
 		if urls.is_empty() {
 			bail!("No se encontraron las páginas del capítulo");
 		}
