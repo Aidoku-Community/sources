@@ -23,8 +23,8 @@ use models::*;
 use settings::VERIFY_KEY;
 use web::*;
 
-const BASE_URL: &str = "https://comix.to";
-const API_URL: &str = "https://comix.to/api/v1";
+const BASE_URL: &str = "https://comix.ws";
+const API_URL: &str = "https://comix.ws/api/v1";
 
 const CONTENT_TYPES: &[&str] = &["manga", "manhwa", "manhua", "other"];
 // adult, boys love, ecchi, girls love, hentai, smut

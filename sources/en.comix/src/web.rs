@@ -6,6 +6,7 @@ use aidoku::{
 	imports::{
 		js::WebView,
 		net::{Request, Response},
+		std::sleep,
 	},
 	prelude::*,
 };
@@ -31,6 +32,7 @@ struct AxiosRequest {
 pub struct ComixWebView {
 	web_view: WebView,
 	is_initialized: bool,
+	decode_count: u32,
 }
 
 impl ComixWebView {
@@ -38,6 +40,7 @@ impl ComixWebView {
 		Self {
 			web_view: WebView::new(),
 			is_initialized: false,
+			decode_count: 0,
 		}
 	}
 
@@ -398,27 +401,57 @@ impl ComixWebView {
 				bail!("Response Error: {}", response.status_code())
 			}
 		} else if let Some(enc) = response.get_header("x-enc") {
-			let encoded_response = serde_json::to_string(&response.get_string()?)?;
+			// x-enc responses are binary (application/octet-stream) and the site's
+			// response interceptor expects an ArrayBuffer and returns a Promise.
+			// webview eval can't return a promise, so store the result on window and poll it.
+			let encoded_response = serde_json::to_string(&response.get_data()?)?;
 			let enc = serde_json::to_string(&enc)?;
+			self.decode_count += 1;
+			let key = format!("__AIDOKU_DECODED_{}__", self.decode_count);
 
-			let result = self.web_view.eval(&format!(
+			self.web_view.eval(&format!(
 				"(() => {{
-					try {{
-						let decoded = window['{INSTALLER_RESPONSE_TOKEN}']({{
-							data: JSON.parse({encoded_response}),
+					Promise.resolve()
+						.then(() => window['{INSTALLER_RESPONSE_TOKEN}']({{
+							data: new Uint8Array({encoded_response}).buffer,
 							status: 200,
 							headers: {{
 								'x-enc': {enc},
 							}},
+						}}))
+						.then((decoded) => {{
+							window['{key}'] = JSON.stringify({{ result: decoded && decoded.data }});
+						}})
+						.catch((e) => {{
+							window['{key}'] = 'error: ' + e;
 						}});
-						return JSON.stringify({{ result: decoded && decoded.data }});
-					}} catch(e) {{
-						return 'error: ' + e;
-					}}
+					return 'started';
 				}})()",
 			))?;
 
-			if result.starts_with("error:") {
+			let poll = format!(
+				"(() => {{
+					const value = window['{key}'];
+					if (typeof value !== 'string') return 'pending';
+					delete window['{key}'];
+					return value;
+				}})()"
+			);
+			let mut result = String::from("pending");
+			for attempt in 0..230 {
+				result = self.web_view.eval(&poll)?;
+				if result != "pending" {
+					break;
+				}
+				// poll quickly at first, then once per second (up to ~30s)
+				if attempt >= 200 {
+					sleep(1);
+				}
+			}
+
+			if result == "pending" {
+				bail!("Timed out decoding response");
+			} else if result.starts_with("error:") {
 				bail!("{result}");
 			} else if result.is_empty() {
 				bail!("Failed to fetch result")

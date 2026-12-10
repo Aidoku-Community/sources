@@ -199,14 +199,18 @@ impl From<ComixManga> for Manga {
 		Self {
 			key: value.hid,
 			title: value.title,
-			cover: match value.poster {
-				Some(poster) => match settings::image_quality().as_str() {
-					"medium" => Some(poster.medium),
-					"large" => Some(poster.large),
-					_ => Some(poster.medium),
-				},
-				None => None,
-			},
+			cover: value.poster.map(|poster| {
+				let path = match settings::image_quality().as_str() {
+					"large" => poster.large,
+					_ => poster.medium,
+				};
+				// the api returns relative paths like /images/covers/...
+				if path.starts_with("http") {
+					path
+				} else {
+					format!("{BASE_URL}/{}", path.trim_start_matches('/'))
+				}
+			}),
 			artists: value
 				.artists
 				.map(|v| v.into_iter().map(|t| t.title).collect()),
