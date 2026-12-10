@@ -23,9 +23,6 @@ use models::*;
 use settings::VERIFY_KEY;
 use web::*;
 
-const BASE_URL: &str = "https://comix.ws";
-const API_URL: &str = "https://comix.ws/api/v1";
-
 const CONTENT_TYPES: &[&str] = &["manga", "manhwa", "manhua", "other"];
 // adult, boys love, ecchi, girls love, hentai, smut
 const NSFW_GENRE_IDS: &[&str] = &["87264", "8", "87265", "13", "87266", "87268"];
@@ -48,6 +45,7 @@ impl Source for Comix {
 		filters: Vec<FilterValue>,
 	) -> Result<MangaPageResult> {
 		let mut web_view = self.web_view.borrow_mut();
+		let api_url = settings::api_url();
 
 		let mut qs = QueryParameters::new();
 		qs.push("page", Some(&page.to_string()));
@@ -67,7 +65,7 @@ impl Source for Comix {
 			match filter {
 				FilterValue::Text { id, value } => {
 					let url = format!(
-						"{API_URL}/terms?type={id}&keyword={}&limit=1",
+						"{api_url}/terms?type={id}&keyword={}&limit=1",
 						encode_uri_component(value)
 					);
 					let response = web_view.build_request(&url)?.send()?;
@@ -175,7 +173,7 @@ impl Source for Comix {
 			}
 		}
 
-		let url = format!("{API_URL}/manga?{qs}");
+		let url = format!("{api_url}/manga?{qs}");
 		let response = web_view.build_request(&url)?.send()?;
 		web_view
 			.decode_json_owned::<SearchResponse>(&response)
@@ -189,10 +187,11 @@ impl Source for Comix {
 		needs_chapters: bool,
 	) -> Result<Manga> {
 		let mut web_view = self.web_view.borrow_mut();
+		let api_url = settings::api_url();
 
 		if needs_details {
 			let url = format!(
-				"{API_URL}/manga/{}?includes[]=demographic\
+				"{api_url}/manga/{}?includes[]=demographic\
 									&includes[]=genre\
 									&includes[]=theme\
 									&includes[]=author\
@@ -223,7 +222,7 @@ impl Source for Comix {
 				params.push("page", Some(page.to_string().as_str()));
 				params.push("order[number]", Some("desc"));
 
-				let url = format!("{API_URL}/manga/{}/chapters?{params}", manga.key);
+				let url = format!("{api_url}/manga/{}/chapters?{params}", manga.key);
 				let response = web_view.build_request(&url)?.send()?;
 				let res = web_view.decode_json_owned::<ChapterDetailsResponse>(&response)?;
 
@@ -266,7 +265,8 @@ impl Source for Comix {
 
 	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
 		let mut web_view = self.web_view.borrow_mut();
-		let url = format!("{API_URL}/chapters/{}", chapter.key);
+		let api_url = settings::api_url();
+		let url = format!("{api_url}/chapters/{}", chapter.key);
 		let response = web_view.build_request(&url)?.send()?;
 		let json: ChapterResponse = web_view.decode_json_owned(&response)?;
 
@@ -335,23 +335,24 @@ impl Home for Comix {
 		let hidden_terms = settings::hidden_terms();
 
 		let mut web_view = self.web_view.borrow_mut();
+		let api_url = settings::api_url();
 
 		let responses: [core::result::Result<Response, RequestError>; 4] = Request::send_all([
 			// most recent popular
 			web_view.build_request(&format!(
-				"{API_URL}/manga/top?type=trending&days=1&limit=20{extra_qs}"
+				"{api_url}/manga/top?type=trending&days=1&limit=20{extra_qs}"
 			))?,
 			// most follows new comics
 			web_view.build_request(&format!(
-				"{API_URL}/manga/top?type=follows&days=1&limit=20{extra_qs}"
+				"{api_url}/manga/top?type=follows&days=1&limit=20{extra_qs}"
 			))?,
 			// latest updates (hot)
 			web_view.build_request(&format!(
-				"{API_URL}/manga?scope=hot&limit=30&order[chapter_updated_at]=desc&page=1{extra_qs}"
+				"{api_url}/manga?scope=hot&limit=30&order[chapter_updated_at]=desc&page=1{extra_qs}"
 			))?,
 			// recently added
 			web_view.build_request(&format!(
-				"{API_URL}/manga?order[created_at]=desc&limit=10&page=1{extra_qs}"
+				"{api_url}/manga?order[created_at]=desc&limit=10&page=1{extra_qs}"
 			))?,
 		])
 		.try_into()
@@ -474,28 +475,29 @@ impl ListingProvider for Comix {
 				.map(|r| r.result.into_filtered(&hidden_types, &hidden_terms))
 		}
 
+		let api_url = settings::api_url();
 		match listing.id.as_str() {
 			"Trending Webtoon" => trending(vec!["manhua".into(), "manhwa".into()]),
 			"Trending Manga" => trending(vec!["manga".into()]),
 
 			"Most Recent Popular" => get_listing_page(
 				self,
-				&format!("{API_URL}/manga/top?type=trending&days=1&limit=50"),
+				&format!("{api_url}/manga/top?type=trending&days=1&limit=50"),
 			),
 			"Most Follows New Comics" => get_listing_page(
 				self,
-				&format!("{API_URL}/manga/top?type=follows&days=1&limit=50"),
+				&format!("{api_url}/manga/top?type=follows&days=1&limit=50"),
 			),
 
 			"Latest Updates (Hot)" => get_listing_page(
 				self,
 				&format!(
-					"{API_URL}/manga?scope=hot&limit=30&order[chapter_updated_at]=desc&page={page}"
+					"{api_url}/manga?scope=hot&limit=30&order[chapter_updated_at]=desc&page={page}"
 				),
 			),
 			"Recently Added" => get_listing_page(
 				self,
-				&format!("{API_URL}/manga?order[created_at]=desc&limit=30&page={page}"),
+				&format!("{api_url}/manga?order[created_at]=desc&limit=30&page={page}"),
 			),
 
 			_ => bail!("Unknown listing"),
@@ -513,7 +515,12 @@ impl NotificationHandler for Comix {
 
 impl DeepLinkHandler for Comix {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
-		let Some(path) = url.strip_prefix(&format!("{BASE_URL}/")) else {
+		// accept links from every mirror domain
+		let Some((_, path)) = url
+			.strip_prefix("https://")
+			.and_then(|url| url.split_once('/'))
+			.filter(|(host, _)| host.starts_with("comix."))
+		else {
 			return Ok(None);
 		};
 

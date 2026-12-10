@@ -1,4 +1,4 @@
-use crate::{BASE_URL, helpers::create_request_get, models::ErrorResponse};
+use crate::{helpers::create_request_get, models::ErrorResponse, settings};
 use aidoku::{
 	HashMap, Result,
 	alloc::{string::String, string::ToString, vec::Vec},
@@ -31,7 +31,8 @@ struct AxiosRequest {
 
 pub struct ComixWebView {
 	web_view: WebView,
-	is_initialized: bool,
+	// base url the web view was loaded from, reloaded when another mirror is picked
+	loaded_url: Option<String>,
 	decode_count: u32,
 }
 
@@ -39,13 +40,22 @@ impl ComixWebView {
 	pub fn new() -> Self {
 		Self {
 			web_view: WebView::new(),
-			is_initialized: false,
+			loaded_url: None,
 			decode_count: 0,
 		}
 	}
 
-	fn load_webview(&mut self) -> Result<()> {
-		let request = create_request_get(BASE_URL)?;
+	fn ensure_loaded(&mut self) -> Result<()> {
+		let base_url = settings::base_url();
+		if self.loaded_url.as_ref() != Some(&base_url) {
+			self.load_webview(&base_url)?;
+			self.loaded_url = Some(base_url);
+		}
+		Ok(())
+	}
+
+	fn load_webview(&mut self, base_url: &str) -> Result<()> {
+		let request = create_request_get(base_url)?;
 		let response = request.send()?;
 
 		let status_code = response.status_code();
@@ -67,19 +77,17 @@ impl ComixWebView {
 		}
 
 		self.web_view
-			.load_html_blocking(response.get_string()?.as_str(), Some(BASE_URL))?;
-		self.find_functions(&response)?;
-		self.is_initialized = true;
-		Ok(())
+			.load_html_blocking(response.get_string()?.as_str(), Some(base_url))?;
+		self.find_functions(base_url, &response)
 	}
 
-	fn find_functions(&mut self, response: &Response) -> Result<()> {
+	fn find_functions(&mut self, base_url: &str, response: &Response) -> Result<()> {
 		let main_module_src = response
 			.get_html()?
 			.select_first("head > script[type=\"module\"][src*=\"main\"]")
 			.and_then(|e| e.attr("src"))
 			.ok_or_else(|| error!("Main module not found"))?;
-		let main_module_url = Self::module_url(BASE_URL, &main_module_src)?;
+		let main_module_url = Self::module_url(base_url, &main_module_src)?;
 		let main_module = create_request_get(&main_module_url)?.string()?;
 		let api_module = main_module
 			.split(['\'', '"'])
@@ -146,7 +154,13 @@ impl ComixWebView {
 			return Ok(path.into());
 		}
 		if path.starts_with('/') {
-			return Ok(format!("{BASE_URL}{path}"));
+			// resolve against the origin of the importing module
+			let start = "https://".len();
+			let origin = base
+				.get(start..)
+				.and_then(|rest| rest.find('/'))
+				.map_or(base, |end| &base[..start + end]);
+			return Ok(format!("{origin}{path}"));
 		}
 		let path = path.strip_prefix("./").unwrap_or(path);
 		let directory = base
@@ -261,9 +275,7 @@ impl ComixWebView {
 
 impl ComixWebView {
 	pub fn build_request(&mut self, url: &str) -> Result<Request> {
-		if !self.is_initialized {
-			self.load_webview()?
-		}
+		self.ensure_loaded()?;
 
 		let result = self.web_view.eval(&format!(
 			"(() => {{
@@ -379,9 +391,7 @@ impl ComixWebView {
 	where
 		T: DeserializeOwned,
 	{
-		if !self.is_initialized {
-			self.load_webview()?;
-		}
+		self.ensure_loaded()?;
 
 		let status_code = response.status_code();
 

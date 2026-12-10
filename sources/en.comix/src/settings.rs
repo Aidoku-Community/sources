@@ -1,6 +1,6 @@
 use crate::VERIFY_COOKIE_KEY;
 use aidoku::{
-	alloc::{string::String, vec::Vec},
+	alloc::{format, string::String, vec::Vec},
 	imports::defaults::{DefaultValue, defaults_get, defaults_get_map, defaults_set},
 };
 
@@ -13,6 +13,21 @@ const HIDDEN_GENRES_KEY: &str = "hiddenGenres";
 const HIDDEN_THEMES_KEY: &str = "hiddenThemes";
 
 pub const VERIFY_KEY: &str = "verify";
+
+const BASE_URL_KEY: &str = "url";
+const DEFAULT_BASE_URL: &str = "https://comix.ws";
+
+/// The mirror picked in the app; the first url in source.json until one is.
+pub fn base_url() -> String {
+	defaults_get::<String>(BASE_URL_KEY)
+		.map(|url| url.trim_end_matches('/').into())
+		.filter(|url: &String| !url.is_empty())
+		.unwrap_or_else(|| DEFAULT_BASE_URL.into())
+}
+
+pub fn api_url() -> String {
+	format!("{}/api/v1", base_url())
+}
 
 pub fn hide_nsfw() -> bool {
 	defaults_get::<bool>(HIDE_NSFW_KEY).unwrap_or(true)
