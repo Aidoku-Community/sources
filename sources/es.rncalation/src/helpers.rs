@@ -1,7 +1,7 @@
 use aidoku::{
 	Listing, Result,
 	alloc::{String, Vec},
-	helpers::uri::encode_uri_component,
+	helpers::uri::{QueryParameters, encode_uri_component},
 	imports::{
 		html::Document,
 		net::{Request, Response},
@@ -160,6 +160,27 @@ pub fn check_age_gate(response: &Response) -> Result<()> {
 		);
 	}
 	Ok(())
+}
+
+/// Posts the reader's countdown form right away (the site doesn't enforce the wait).
+pub fn follow_reader_redirect(html: Document) -> Result<Document> {
+	let Some(form) = html.select_first("form#rk_redirect") else {
+		return Ok(html);
+	};
+	let Some(action) = form.attr("abs:action") else {
+		bail!("No se encontró el enlace al lector");
+	};
+	let mut params = QueryParameters::new();
+	for input in form.select("input[name]").into_iter().flatten() {
+		if let Some(name) = input.attr("name") {
+			params.push(&name, input.attr("value").as_deref());
+		}
+	}
+	// No Cookie header, so the app's store sends the session cookie set on the redirect.
+	Ok(Request::post(action)?
+		.header("Content-Type", "application/x-www-form-urlencoded")
+		.body(format!("{params}"))
+		.html()?)
 }
 
 pub fn fetch_html(url: &str) -> Result<Document> {
