@@ -13,10 +13,12 @@ use aidoku::{
 mod helpers;
 mod markdown;
 mod models;
+mod mtl;
 mod settings;
+mod watermark;
 
 use helpers::{SearchParams, browse, get, listed_genres, mirror_chapters, parse, request};
-use markdown::{html_to_markdown, paragraphs};
+use markdown::{html_to_markdown, paragraphs, with_watermark_hidden};
 use models::{ChapterResponse, MirrorChapterText, MirrorList, Novel, NovelDetails, NovelList};
 
 const BASE_URL: &str = "https://novelarchive.st";
@@ -53,6 +55,7 @@ impl Source for NovelArchive {
 				has_next_page: false,
 			});
 		}
+		let hide = settings::hide_mtl() && !query.as_deref().is_some_and(mtl::mentions_mtl);
 		let mut params = SearchParams {
 			query,
 			..SearchParams::from_settings()
@@ -91,7 +94,11 @@ impl Source for NovelArchive {
 				_ => {}
 			}
 		}
-		browse(params, page)
+		let mut result = browse(params, page)?;
+		if hide {
+			mtl::retain_manga(&mut result.entries);
+		}
+		Ok(result)
 	}
 
 	fn get_manga_update(
@@ -114,6 +121,9 @@ impl Source for NovelArchive {
 					let number = |chapter: &Chapter| chapter.chapter_number.unwrap_or_default();
 					number(b).total_cmp(&number(a))
 				});
+			}
+			if settings::hide_mtl() {
+				mtl::retain_chapters(&mut chapters);
 			}
 			manga.chapters = Some(chapters);
 		}
@@ -147,6 +157,7 @@ impl Source for NovelArchive {
 				.unwrap_or_default(),
 			),
 		};
+		let text = with_watermark_hidden(text);
 		if text.is_empty() {
 			bail!("This chapter has no text on Novel Archive yet");
 		}
@@ -263,13 +274,17 @@ impl ListingProvider for NovelArchive {
 			"recent" => None,
 			_ => bail!("Unknown listing"),
 		};
-		browse(
+		let mut result = browse(
 			SearchParams {
 				sort,
 				..SearchParams::from_settings()
 			},
 			page,
-		)
+		)?;
+		if settings::hide_mtl() {
+			mtl::retain_manga(&mut result.entries);
+		}
+		Ok(result)
 	}
 }
 

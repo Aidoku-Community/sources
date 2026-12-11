@@ -1,4 +1,4 @@
-use crate::BASE_URL;
+use crate::{BASE_URL, settings, watermark};
 use aidoku::{
 	Result,
 	alloc::{String, Vec, format},
@@ -168,4 +168,35 @@ pub fn html_to_markdown(content: &str) -> Result<String> {
 		markdown.element(&root);
 	}
 	Ok(markdown.finish())
+}
+
+pub fn with_watermark_hidden(text: String) -> String {
+	if !settings::hide_watermark() {
+		return text;
+	}
+	blocks(&text)
+		.iter()
+		.map(|block| watermark::strip(block))
+		.filter(|block| !block.is_empty())
+		.collect::<Vec<String>>()
+		.join("\n\n")
+}
+
+fn blocks(text: &str) -> Vec<String> {
+	let mut blocks: Vec<String> = Vec::new();
+	let mut block = String::default();
+	for line in text.lines() {
+		if line.trim().is_empty() {
+			if !block.is_empty() {
+				blocks.push(core::mem::take(&mut block));
+			}
+		} else {
+			block.push_str(if block.is_empty() { "" } else { "\n" });
+			block.push_str(line);
+		}
+	}
+	if !block.is_empty() {
+		blocks.push(block);
+	}
+	blocks
 }
