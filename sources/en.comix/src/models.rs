@@ -64,8 +64,14 @@ pub struct ChapterResponse {
 }
 
 #[derive(Deserialize)]
-pub struct TermResponse {
-	pub result: TermItems,
+pub struct TagSearchResponse {
+	pub result: Vec<TagSearchItem>,
+}
+
+#[derive(Deserialize)]
+pub struct TagSearchItem {
+	pub id: i32,
+	pub label: String,
 }
 
 #[derive(Deserialize)]
@@ -108,12 +114,6 @@ impl From<MangaItems> for MangaPageResult {
 pub struct ChapterItems {
 	pub items: Vec<ComixChapter>,
 	pub meta: Pagination,
-}
-
-#[derive(Deserialize)]
-pub struct TermItems {
-	pub items: Vec<Term>,
-	// pub pagination: Pagination,
 }
 
 #[derive(Deserialize)]

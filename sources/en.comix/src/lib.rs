@@ -65,18 +65,21 @@ impl Source for Comix {
 			match filter {
 				FilterValue::Text { id, value } => {
 					let url = format!(
-						"{api_url}/terms?type={id}&keyword={}&limit=1",
-						encode_uri_component(value)
+						"{api_url}/tags/search?type={id}&q={}",
+						encode_uri_component(&value)
 					);
 					let response = web_view.build_request(&url)?.send()?;
-					web_view
-						.decode_json_owned::<TermResponse>(&response)?
-						.result
-						.items
-						.first()
+					let tags = web_view
+						.decode_json_owned::<TagSearchResponse>(&response)?
+						.result;
+					// prefer an exact name match over the first fuzzy result
+					let tag_id = tags
+						.iter()
+						.find(|t| t.label.eq_ignore_ascii_case(value.trim()))
+						.or(tags.first())
 						.map(|t| t.id)
 						.ok_or_else(|| error!("No matching {id}s"))?;
-					qs.push(&format!("{id}s[]"), Some(&id.to_string()));
+					qs.push(&format!("{id}s[]"), Some(&tag_id.to_string()));
 				}
 				FilterValue::Sort {
 					id,
