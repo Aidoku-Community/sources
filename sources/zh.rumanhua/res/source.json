@@ -1,7 +1,7 @@
 {
 	"info": {
 		"id": "zh.rumanhua",
-		"name": "入漫画",
+		"name": "如漫画",
 		"version": 3,
 		"urls": [
 			"http://www.rumanhua2.com",
@@ -15,6 +15,7 @@
 	},
 	"config": {
 		"hidesFiltersWhileSearching": true,
-		"supportsAuthorSearch": false
+		"supportsAuthorSearch": false,
+		"breakingChangeVersion": 3
 	}
 }

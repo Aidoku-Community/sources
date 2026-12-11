@@ -29,14 +29,9 @@ impl Source for Rumanhua {
 	fn get_search_manga_list(
 		&self,
 		query: Option<String>,
-		page: i32,
+		_page: i32,
 		filters: Vec<FilterValue>,
 	) -> Result<MangaPageResult> {
-		// Every ranking, category and search result list fits on one page
-		if page > 1 {
-			return Ok(MangaPageResult::default());
-		}
-
 		if let Some(query) = query.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
 			let html = post_request("/s", &[("k", query)])?.html()?;
 			return Ok(html::parse_search(&html));
@@ -44,6 +39,7 @@ impl Source for Rumanhua {
 
 		let mut rank = None;
 		let mut sort = None;
+		let mut status = None;
 		for filter in filters {
 			if let FilterValue::Select { id, value } = filter
 				&& !value.is_empty()
@@ -51,12 +47,15 @@ impl Source for Rumanhua {
 				match id.as_str() {
 					"rank" => rank = Some(value),
 					"sort" => sort = Some(value),
+					"status" => status = Some(value),
 					_ => {}
 				}
 			}
 		}
 
-		let path = match (rank, sort) {
+		// The site can't combine filters, so the first one set wins.
+		// 连载 and 完结 are categories on the site (/sort/15, /sort/16).
+		let path = match (rank, sort.or(status)) {
 			(Some(rank), _) => format!("/rank/{rank}"),
 			(None, Some(sort)) => format!("/sort/{sort}"),
 			(None, None) => format!("/rank/{DEFAULT_RANK}"),

@@ -1,7 +1,7 @@
 use crate::net::{manga_url, parse_path};
 use aidoku::{
 	Manga, MangaPageResult,
-	alloc::{String, Vec, string::ToString, vec},
+	alloc::{String, Vec},
 	imports::html::{Document, Element},
 };
 
@@ -14,9 +14,7 @@ fn cover(img: Option<Element>) -> Option<String> {
 }
 
 fn text(el: Option<Element>) -> Option<String> {
-	el.and_then(|e| e.text())
-		.map(|t| t.trim().to_string())
-		.filter(|t| !t.is_empty())
+	el.and_then(|e| e.text()).filter(|t| !t.is_empty())
 }
 
 fn push_unique(entries: &mut Vec<Manga>, manga: Manga) {
@@ -40,16 +38,6 @@ pub fn parse_listing(html: &Document) -> MangaPageResult {
 		let title = text(item.select_first(".le-t"))
 			.or_else(|| img.as_ref().and_then(|i| i.attr("title")))
 			.unwrap_or_default();
-		let authors = item.select(".likeinfo p").and_then(|ps| {
-			ps.filter_map(|p| p.text())
-				.find_map(|t| {
-					t.trim()
-						.strip_prefix("作者：")
-						.map(|a| a.trim().to_string())
-				})
-				.filter(|a| !a.is_empty())
-				.map(|a| vec![a])
-		});
 		push_unique(
 			&mut entries,
 			Manga {
@@ -57,8 +45,6 @@ pub fn parse_listing(html: &Document) -> MangaPageResult {
 				key,
 				title,
 				cover: cover(img),
-				authors,
-				description: text(item.select_first(".le-j")),
 				..Default::default()
 			},
 		);
@@ -90,7 +76,6 @@ pub fn parse_search(html: &Document) -> MangaPageResult {
 				key,
 				title,
 				cover: cover(img),
-				authors: text(item.select_first(".tip")).map(|a| vec![a]),
 				..Default::default()
 			},
 		);
