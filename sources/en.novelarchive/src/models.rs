@@ -149,6 +149,10 @@ impl Novel {
 			.unwrap_or_default()
 	}
 
+	pub fn title(&self) -> &str {
+		&self.title
+	}
+
 	pub fn into_details(self) -> Manga {
 		let status = match self
 			.release_status
