@@ -4,18 +4,20 @@ mod html;
 mod json;
 mod net;
 
-use aidoku::imports::net::Request;
 use aidoku::imports::std::send_partial_result;
 use aidoku::{
-	Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, ImageRequestProvider, Manga,
-	MangaPageResult, Page, PageContent, Result, Source,
+	Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, Manga, MangaPageResult, Page,
+	PageContent, Result, Source,
 	alloc::{String, Vec},
 	prelude::*,
 };
 
 use html::RumanhuaDetailsHtml as _;
 use json::parse_images_from_html;
-use net::{get_chapter_url, get_request, get_search_url};
+use net::{BASE_URL, chapter_url, get_request, manga_url, post_request};
+
+/// 最近更新
+const DEFAULT_RANK: &str = "5";
 
 struct Rumanhua;
 
@@ -30,9 +32,37 @@ impl Source for Rumanhua {
 		page: i32,
 		filters: Vec<FilterValue>,
 	) -> Result<MangaPageResult> {
-		let url = get_search_url(query, page, filters);
-		let html = get_request(&url)?.html()?;
-		html::parse_manga_list(&html)
+		// Every ranking, category and search result list fits on one page
+		if page > 1 {
+			return Ok(MangaPageResult::default());
+		}
+
+		if let Some(query) = query.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+			let html = post_request("/s", &[("k", query)])?.html()?;
+			return Ok(html::parse_search(&html));
+		}
+
+		let mut rank = None;
+		let mut sort = None;
+		for filter in filters {
+			if let FilterValue::Select { id, value } = filter
+				&& !value.is_empty()
+			{
+				match id.as_str() {
+					"rank" => rank = Some(value),
+					"sort" => sort = Some(value),
+					_ => {}
+				}
+			}
+		}
+
+		let path = match (rank, sort) {
+			(Some(rank), _) => format!("/rank/{rank}"),
+			(None, Some(sort)) => format!("/sort/{sort}"),
+			(None, None) => format!("/rank/{DEFAULT_RANK}"),
+		};
+		let html = get_request(&format!("{BASE_URL}{path}"))?.html()?;
+		Ok(html::parse_listing(&html))
 	}
 
 	fn get_manga_update(
@@ -41,8 +71,7 @@ impl Source for Rumanhua {
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
-		let url = net::get_absolute_url(&format!("/news/{}", manga.key));
-		let html = get_request(&url)?.html()?;
+		let html = get_request(&manga_url(&manga.key))?.html()?;
 
 		if needs_details {
 			html.update_details(&mut manga)?;
@@ -55,36 +84,25 @@ impl Source for Rumanhua {
 		}
 
 		if needs_chapters {
-			manga.chapters = Some(html.get_chapters()?);
+			let listed = html.get_listed_chapters(&manga.key);
+			let more = json::get_more_chapters(&manga.key)?;
+			manga.chapters = Some(html::build_chapters(&manga.key, listed, more));
 		}
 
 		Ok(manga)
 	}
 
-	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		let url = get_chapter_url(&chapter);
+	fn get_page_list(&self, manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
+		let url = chapter_url(&manga.key, &chapter.key);
 		let html_str = get_request(&url)?.string()?;
 
-		let images = parse_images_from_html(&html_str)?;
-		let pages = images
+		Ok(parse_images_from_html(&html_str)?
 			.into_iter()
 			.map(|img_url| Page {
 				content: PageContent::url(img_url),
 				..Default::default()
 			})
-			.collect();
-
-		Ok(pages)
-	}
-}
-
-impl ImageRequestProvider for Rumanhua {
-	fn get_image_request(
-		&self,
-		url: String,
-		_context: Option<aidoku::PageContext>,
-	) -> Result<Request> {
-		get_request(&url)
+			.collect())
 	}
 }
 
@@ -94,4 +112,4 @@ impl DeepLinkHandler for Rumanhua {
 	}
 }
 
-register_source!(Rumanhua, ImageRequestProvider, DeepLinkHandler);
+register_source!(Rumanhua, DeepLinkHandler);
