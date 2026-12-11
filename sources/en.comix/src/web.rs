@@ -1,4 +1,4 @@
-use crate::{BASE_URL, helpers::create_request_get, models::ErrorResponse};
+use crate::{helpers::create_request_get, models::ErrorResponse, settings};
 use aidoku::{
 	HashMap, Result,
 	alloc::{string::String, string::ToString, vec::Vec},
@@ -6,6 +6,7 @@ use aidoku::{
 	imports::{
 		js::WebView,
 		net::{Request, Response},
+		std::sleep,
 	},
 	prelude::*,
 };
@@ -30,19 +31,31 @@ struct AxiosRequest {
 
 pub struct ComixWebView {
 	web_view: WebView,
-	is_initialized: bool,
+	// base url the web view was loaded from, reloaded when another mirror is picked
+	loaded_url: Option<String>,
+	decode_count: u32,
 }
 
 impl ComixWebView {
 	pub fn new() -> Self {
 		Self {
 			web_view: WebView::new(),
-			is_initialized: false,
+			loaded_url: None,
+			decode_count: 0,
 		}
 	}
 
-	fn load_webview(&mut self) -> Result<()> {
-		let request = create_request_get(BASE_URL)?;
+	fn ensure_loaded(&mut self) -> Result<()> {
+		let base_url = settings::base_url();
+		if self.loaded_url.as_ref() != Some(&base_url) {
+			self.load_webview(&base_url)?;
+			self.loaded_url = Some(base_url);
+		}
+		Ok(())
+	}
+
+	fn load_webview(&mut self, base_url: &str) -> Result<()> {
+		let request = create_request_get(base_url)?;
 		let response = request.send()?;
 
 		let status_code = response.status_code();
@@ -64,19 +77,17 @@ impl ComixWebView {
 		}
 
 		self.web_view
-			.load_html_blocking(response.get_string()?.as_str(), Some(BASE_URL))?;
-		self.find_functions(&response)?;
-		self.is_initialized = true;
-		Ok(())
+			.load_html_blocking(response.get_string()?.as_str(), Some(base_url))?;
+		self.find_functions(base_url, &response)
 	}
 
-	fn find_functions(&mut self, response: &Response) -> Result<()> {
+	fn find_functions(&mut self, base_url: &str, response: &Response) -> Result<()> {
 		let main_module_src = response
 			.get_html()?
 			.select_first("head > script[type=\"module\"][src*=\"main\"]")
 			.and_then(|e| e.attr("src"))
 			.ok_or_else(|| error!("Main module not found"))?;
-		let main_module_url = Self::module_url(BASE_URL, &main_module_src)?;
+		let main_module_url = Self::module_url(base_url, &main_module_src)?;
 		let main_module = create_request_get(&main_module_url)?.string()?;
 		let api_module = main_module
 			.split(['\'', '"'])
@@ -143,7 +154,13 @@ impl ComixWebView {
 			return Ok(path.into());
 		}
 		if path.starts_with('/') {
-			return Ok(format!("{BASE_URL}{path}"));
+			// resolve against the origin of the importing module
+			let start = "https://".len();
+			let origin = base
+				.get(start..)
+				.and_then(|rest| rest.find('/'))
+				.map_or(base, |end| &base[..start + end]);
+			return Ok(format!("{origin}{path}"));
 		}
 		let path = path.strip_prefix("./").unwrap_or(path);
 		let directory = base
@@ -258,9 +275,7 @@ impl ComixWebView {
 
 impl ComixWebView {
 	pub fn build_request(&mut self, url: &str) -> Result<Request> {
-		if !self.is_initialized {
-			self.load_webview()?
-		}
+		self.ensure_loaded()?;
 
 		let result = self.web_view.eval(&format!(
 			"(() => {{
@@ -376,9 +391,7 @@ impl ComixWebView {
 	where
 		T: DeserializeOwned,
 	{
-		if !self.is_initialized {
-			self.load_webview()?;
-		}
+		self.ensure_loaded()?;
 
 		let status_code = response.status_code();
 
@@ -398,27 +411,57 @@ impl ComixWebView {
 				bail!("Response Error: {}", response.status_code())
 			}
 		} else if let Some(enc) = response.get_header("x-enc") {
-			let encoded_response = serde_json::to_string(&response.get_string()?)?;
+			// x-enc responses are binary (application/octet-stream) and the site's
+			// response interceptor expects an ArrayBuffer and returns a Promise.
+			// webview eval can't return a promise, so store the result on window and poll it.
+			let encoded_response = serde_json::to_string(&response.get_data()?)?;
 			let enc = serde_json::to_string(&enc)?;
+			self.decode_count += 1;
+			let key = format!("__AIDOKU_DECODED_{}__", self.decode_count);
 
-			let result = self.web_view.eval(&format!(
+			self.web_view.eval(&format!(
 				"(() => {{
-					try {{
-						let decoded = window['{INSTALLER_RESPONSE_TOKEN}']({{
-							data: JSON.parse({encoded_response}),
+					Promise.resolve()
+						.then(() => window['{INSTALLER_RESPONSE_TOKEN}']({{
+							data: new Uint8Array({encoded_response}).buffer,
 							status: 200,
 							headers: {{
 								'x-enc': {enc},
 							}},
+						}}))
+						.then((decoded) => {{
+							window['{key}'] = JSON.stringify({{ result: decoded && decoded.data }});
+						}})
+						.catch((e) => {{
+							window['{key}'] = 'error: ' + e;
 						}});
-						return JSON.stringify({{ result: decoded && decoded.data }});
-					}} catch(e) {{
-						return 'error: ' + e;
-					}}
+					return 'started';
 				}})()",
 			))?;
 
-			if result.starts_with("error:") {
+			let poll = format!(
+				"(() => {{
+					const value = window['{key}'];
+					if (typeof value !== 'string') return 'pending';
+					delete window['{key}'];
+					return value;
+				}})()"
+			);
+			let mut result = String::from("pending");
+			for attempt in 0..230 {
+				result = self.web_view.eval(&poll)?;
+				if result != "pending" {
+					break;
+				}
+				// poll quickly at first, then once per second (up to ~30s)
+				if attempt >= 200 {
+					sleep(1);
+				}
+			}
+
+			if result == "pending" {
+				bail!("Timed out decoding response");
+			} else if result.starts_with("error:") {
 				bail!("{result}");
 			} else if result.is_empty() {
 				bail!("Failed to fetch result")
