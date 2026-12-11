@@ -1,11 +1,11 @@
 {
 	"info": {
 		"id": "zh.rumanhua",
-		"name": "入漫画",
-		"version": 2,
+		"name": "如漫画",
+		"version": 3,
 		"urls": [
-			"https://m.rumanhua.org",
-			"https://www.rumanhua.org"
+			"http://www.rumanhua2.com",
+			"http://m.rumanhua2.com"
 		],
 		"contentRating": 0,
 		"languages": [
@@ -15,6 +15,7 @@
 	},
 	"config": {
 		"hidesFiltersWhileSearching": true,
-		"supportsAuthorSearch": false
+		"supportsAuthorSearch": false,
+		"breakingChangeVersion": 3
 	}
 }
