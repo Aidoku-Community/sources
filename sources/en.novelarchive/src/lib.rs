@@ -211,6 +211,14 @@ impl Home for NovelArchive {
 		])
 		.into_iter()
 		.map(|response| Ok(parse::<NovelList>(response?)?.novels))
+		.map(|feed| {
+			feed.map(|mut novels| {
+				if settings::hide_mtl() {
+					novels.retain(|novel| !mtl::mentions_mtl(novel.title()));
+				}
+				novels
+			})
+		})
 		.collect();
 		if feeds.iter().all(Result::is_err)
 			&& let Err(error) = feeds.swap_remove(0)

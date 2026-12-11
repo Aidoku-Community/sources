@@ -751,7 +751,53 @@ fn strip_site(line: &str) -> String {
 	})
 }
 
+const IMAGE_HOLD: char = '\u{FFFC}';
+
+// A mirror image is content, never a credit: hold it out of the detector's view
+// and put it back, so a credit glued to it still goes while the picture stays.
 pub fn strip(block: &str) -> String {
+	let (view, images) = hold_images(block);
+	let stripped = strip_lines(&view);
+	let released = release_images(&stripped, &images);
+	if released.trim().is_empty() && !images.is_empty() {
+		return images.join("\n\n");
+	}
+	released
+}
+
+fn hold_images(block: &str) -> (String, Vec<String>) {
+	let mut view = String::new();
+	let mut images: Vec<String> = Vec::new();
+	let mut rest = block;
+	while let Some(at) = rest.find("![](") {
+		let end = rest[at..]
+			.find(')')
+			.map_or(rest.len(), |close| at + close + 1);
+		view.push_str(&rest[..at]);
+		view.push(IMAGE_HOLD);
+		images.push(String::from(&rest[at..end]));
+		rest = &rest[end..];
+	}
+	view.push_str(rest);
+	(view, images)
+}
+
+fn release_images(view: &str, images: &[String]) -> String {
+	let mut released = String::new();
+	let mut next = images.iter();
+	for c in view.chars() {
+		if c == IMAGE_HOLD
+			&& let Some(image) = next.next()
+		{
+			released.push_str(image);
+			continue;
+		}
+		released.push(c);
+	}
+	released
+}
+
+fn strip_lines(block: &str) -> String {
 	let lines: Vec<&str> = block.lines().collect();
 	let mut kept: Vec<String> = Vec::new();
 	for (at, line) in lines.iter().enumerate() {

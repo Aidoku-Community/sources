@@ -13,13 +13,10 @@ pub fn hidden_genres() -> Vec<String> {
 	defaults_get("hiddenGenres").unwrap_or_default()
 }
 
-const HIDE_WATERMARK_KEY: &str = "hideWatermark";
-const HIDE_MTL_KEY: &str = "hideMtl";
-
 pub fn hide_watermark() -> bool {
-	defaults_get::<bool>(HIDE_WATERMARK_KEY).unwrap_or(false)
+	defaults_get::<bool>("hideWatermark").unwrap_or(false)
 }
 
 pub fn hide_mtl() -> bool {
-	defaults_get::<bool>(HIDE_MTL_KEY).unwrap_or(false)
+	defaults_get::<bool>("hideMtl").unwrap_or(false)
 }
