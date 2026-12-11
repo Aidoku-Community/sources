@@ -299,11 +299,19 @@ impl JMComic {
 		let mut search_type = "site";
 		for filter in filters {
 			let terms: &[String] = match filter {
+				FilterValue::Sort { index, .. } => {
+					order = match index {
+						0 => "mr",
+						1 => "tf",
+						2 => "mp",
+						3 => "mv",
+						4 => "mv_m",
+						5 => "mp_w",
+						_ => "mr",
+					};
+					continue;
+				}
 				FilterValue::Select { id, value } => match id.as_str() {
-					"sort" => {
-						order = value;
-						continue;
-					}
 					"category" => {
 						category = value;
 						continue;

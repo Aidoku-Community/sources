@@ -1,8 +1,8 @@
 [
 	{
-		"type": "select",
-		"id": "sort",
+		"type": "sort",
 		"title": "排序",
+		"canAscend": false,
 		"options": [
 			"最近更新",
 			"最多愛心",
@@ -10,14 +10,6 @@
 			"總排名",
 			"月排名",
 			"週排名"
-		],
-		"ids": [
-			"mr",
-			"tf",
-			"mp",
-			"mv",
-			"mv_m",
-			"mp_w"
 		]
 	},
 	{
