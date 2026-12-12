@@ -1,7 +1,7 @@
 #![no_std]
 use aidoku::{
-	Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, HashMap, Home, HomeComponent,
-	HomeLayout, HomePartialResult, Link, LinkValue, Listing, ListingProvider, Manga,
+	BaseUrlProvider, Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, HashMap, Home,
+	HomeComponent, HomeLayout, HomePartialResult, Link, LinkValue, Listing, ListingProvider, Manga,
 	MangaPageResult, MangaWithChapter, NotificationHandler, Page, PageContent, Result, Source,
 	WebLoginHandler,
 	alloc::{String, Vec, string::ToString, vec},
@@ -518,11 +518,9 @@ impl NotificationHandler for Comix {
 
 impl DeepLinkHandler for Comix {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
-		// accept links from every mirror domain
 		let Some((_, path)) = url
 			.strip_prefix("https://")
 			.and_then(|url| url.split_once('/'))
-			.filter(|(host, _)| host.starts_with("comix."))
 		else {
 			return Ok(None);
 		};
@@ -575,11 +573,18 @@ impl WebLoginHandler for Comix {
 	}
 }
 
+impl BaseUrlProvider for Comix {
+	fn get_base_url(&self) -> Result<String> {
+		Ok(settings::base_url())
+	}
+}
+
 register_source!(
 	Comix,
 	Home,
 	ListingProvider,
 	NotificationHandler,
 	DeepLinkHandler,
-	WebLoginHandler
+	WebLoginHandler,
+	BaseUrlProvider
 );
