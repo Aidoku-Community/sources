@@ -1,0 +1,20 @@
+[
+	{
+		"type": "group",
+		"title": "Dominio",
+		"footer": "El sitio cambia de dominio a menudo. Déjalo en blanco para detectarlo automáticamente.",
+		"items": [
+			{
+				"key": "baseUrl",
+				"type": "text",
+				"title": "URL del sitio",
+				"placeholder": "Automático",
+				"keyboardType": 3,
+				"returnKeyType": 9,
+				"autocorrectionDisabled": true,
+				"autocapitalizationType": 0,
+				"refreshes": ["content"]
+			}
+		]
+	}
+]
