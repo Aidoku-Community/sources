@@ -2,7 +2,7 @@
 	"info": {
 		"id": "en.toonkotsu",
 		"name": "Toonkotsu",
-		"version": 2,
+		"version": 3,
 		"url": "https://toonkotsu.com",
 		"contentRating": 1,
 		"minAppVersion": "0.9.0",
@@ -12,31 +12,32 @@
 	},
 	"listings": [
 		{
-			"id": "views",
+			"id": "popular",
+			"name": "Most Popular"
+		},
+		{
+			"id": "latest",
+			"name": "Latest Titles"
+		},
+		{
+			"id": "followed",
 			"name": "Most Read"
 		},
 		{
-			"id": "trending",
-			"name": "Trending"
+			"id": "rated",
+			"name": "Top Rated"
 		},
 		{
-			"id": "seasonal",
-			"name": "This Season"
-		},
-		{
-			"id": "gems",
-			"name": "Hidden Gems"
-		},
-		{
-			"id": "new",
+			"id": "added",
 			"name": "Recently Added"
 		},
 		{
-			"id": "completed",
-			"name": "Completed"
+			"id": "views90",
+			"name": "Most Viewed in 90 Days"
 		}
 	],
 	"config": {
-		"supportsTagSearch": true
+		"breakingChangeVersion": 3,
+		"supportsArtistSearch": true
 	}
 }
