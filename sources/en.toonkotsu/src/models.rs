@@ -1,347 +1,419 @@
 use crate::{
-	api::BASE_URL,
-	helpers::{clean_text, cover_url, is_unlisted_tag, manga_url, rating_id, split_label},
+	api::{BASE_URL, CDN_URL},
+	rsc::Flight,
+	settings,
 };
 use aidoku::{
-	Chapter, ContentRating, Manga, MangaStatus, Viewer,
-	alloc::{
-		String, Vec,
-		collections::{BTreeMap, BTreeSet},
-		format,
-		string::ToString,
-		vec,
-	},
+	Chapter, ContentRating, HashMap, Manga, MangaStatus, Viewer,
+	alloc::{String, Vec, format, vec},
+	imports::std::parse_date_with_options,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+use serde_json::Value;
 
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Series {
-	pub hid: Option<String>,
-	pub slug: Option<String>,
-	pub title: String,
-	pub description: Option<String>,
-	#[serde(rename = "type")]
-	pub kind: Option<String>,
-	pub tags: Option<Vec<String>>,
-	pub spoiler_tags: Option<Vec<String>>,
-	pub status: Option<String>,
-	pub cover: Option<String>,
-	pub authors: Option<Vec<String>>,
-	pub adult: Option<bool>,
+/// Server components write an unset value as `"$undefined"` and a shared one as a `"$..."`
+/// reference, which read as missing.
+fn present<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+	deserializer: D,
+) -> Result<Option<T>, D::Error> {
+	Ok(serde_json::from_value(Value::deserialize(deserializer)?).ok())
 }
 
-impl Series {
-	fn content_rating(&self) -> ContentRating {
-		match rating_id(self) {
-			"safe" => ContentRating::Safe,
-			"suggestive" => ContentRating::Suggestive,
-			_ => ContentRating::NSFW,
+/// Chapter and volume numbers come as strings.
+fn number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f32>, D::Error> {
+	Ok(match Value::deserialize(deserializer)? {
+		Value::Number(number) => number.as_f64().map(|number| number as f32),
+		Value::String(text) => text.trim().parse().ok(),
+		_ => None,
+	})
+}
+
+#[derive(Deserialize, Default)]
+pub struct Editions {
+	e: Option<String>,
+	o: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Card {
+	pub id: String,
+	title: String,
+	cover: Option<String>,
+	status: Option<String>,
+	#[serde(default)]
+	authors: Vec<String>,
+	#[serde(default)]
+	artists: Vec<String>,
+	original_language: Option<String>,
+	pub publisher: Option<String>,
+	#[serde(default)]
+	pub tag_names: Vec<String>,
+	#[serde(default, deserialize_with = "present")]
+	adult: Option<bool>,
+	#[serde(default, deserialize_with = "present")]
+	suggestive: Option<bool>,
+	#[serde(default, deserialize_with = "present")]
+	native: Option<String>,
+	#[serde(default, deserialize_with = "present")]
+	editions: Option<Editions>,
+}
+
+/// What the settings leave out of a feed that doesn't filter for them.
+pub struct Shown {
+	pub ratings: Vec<String>,
+	pub origins: Vec<String>,
+	pub tags: Vec<String>,
+	pub publishers: Vec<String>,
+}
+
+impl Shown {
+	pub fn new() -> Self {
+		Self {
+			ratings: settings::content_ratings(),
+			origins: settings::origins(),
+			tags: settings::blocked_tags(),
+			publishers: settings::blocked_publishers(),
 		}
 	}
 
-	/// What a card shows; the rest arrives with the details.
-	pub fn into_manga(self) -> Option<Manga> {
-		let content_rating = self.content_rating();
-		let key = self.hid.filter(|hid| !hid.is_empty())?;
-		Some(Manga {
-			url: Some(manga_url(&key, self.slug.as_deref())),
-			cover: cover_url(self.cover.as_deref(), false),
-			title: clean_text(&self.title),
-			content_rating,
-			key,
-			..Default::default()
+	pub fn allows(&self, card: &Card) -> bool {
+		let allows = |rating: &str| self.ratings.iter().any(|value| value == rating);
+		// Cards flag erotica and pornographic titles alike as adult.
+		let rating_allowed = if card.adult == Some(true) {
+			allows("erotica") || allows("pornographic")
+		} else if card.suggestive == Some(true) {
+			allows("suggestive")
+		} else {
+			allows("safe")
+		};
+		rating_allowed
+			&& card
+				.original_language
+				.as_ref()
+				.is_none_or(|origin| self.origins.contains(origin))
+			&& !card.tag_names.iter().any(|tag| self.tags.contains(tag))
+			&& card
+				.publisher
+				.as_ref()
+				.is_none_or(|publisher| !self.publishers.contains(publisher))
+	}
+}
+
+impl Card {
+	/// A title page's own card refers elsewhere in the payload for its credits, so this takes the
+	/// copy that carries them.
+	pub fn on_page(flight: &Flight, key: &str) -> Option<Self> {
+		flight.find(|object| {
+			object.get("id").and_then(Value::as_str) == Some(key)
+				&& object.get("authors").is_some_and(Value::is_array)
 		})
 	}
 
-	pub fn into_full_manga(self) -> Option<Manga> {
-		let content_rating = self.content_rating();
-		let key = self.hid.filter(|hid| !hid.is_empty())?;
-		let spoilers = self.spoiler_tags.unwrap_or_default();
-		let tags: Vec<String> = self
-			.tags
-			.unwrap_or_default()
-			.into_iter()
-			.filter(|tag| !is_unlisted_tag(tag) && !spoilers.contains(tag))
-			.collect();
-		let authors: Vec<String> = self
-			.authors
-			.unwrap_or_default()
-			.iter()
-			.map(|author| clean_text(author))
-			.filter(|author| !author.is_empty())
-			.collect();
-		Some(Manga {
-			url: Some(manga_url(&key, self.slug.as_deref())),
-			cover: cover_url(self.cover.as_deref(), true),
-			title: clean_text(&self.title),
-			authors: (!authors.is_empty()).then_some(authors),
-			description: self
-				.description
-				.as_deref()
-				.map(clean_text)
-				.filter(|text| !text.is_empty()),
+	fn title(&mut self) -> String {
+		match self.native.take() {
+			Some(native) if settings::native_titles() && !native.is_empty() => native,
+			_ => core::mem::take(&mut self.title),
+		}
+	}
+
+	fn cover(&self, editions: Option<&Editions>) -> Option<String> {
+		let editions = editions.or(self.editions.as_ref());
+		let edition = if settings::original_covers() {
+			editions.and_then(|editions| editions.o.as_deref().map(|o| format!("ed-o-{o}.webp")))
+		} else {
+			editions.and_then(|editions| editions.e.as_deref().map(|e| format!("ed-e-{e}.webp")))
+		};
+		let file = edition.or_else(|| self.cover.clone())?;
+		// Covers are bare file names, so the size starts the query.
+		Some(format!("{CDN_URL}/api/cover/{}/{file}?s=512", self.id))
+	}
+
+	fn content_rating(&self) -> ContentRating {
+		if self.adult == Some(true) {
+			ContentRating::NSFW
+		} else if self.suggestive == Some(true) {
+			ContentRating::Suggestive
+		} else {
+			ContentRating::Safe
+		}
+	}
+
+	pub fn into_full_manga(
+		mut self,
+		editions: Option<&Editions>,
+		extra_tags: Vec<String>,
+	) -> Manga {
+		let viewer = if self.tag_names.iter().any(|tag| tag == "Longstrip") {
+			Viewer::Webtoon
+		} else {
+			match self.original_language.as_deref() {
+				Some("ko" | "zh") => Viewer::Webtoon,
+				Some("ja") => Viewer::RightToLeft,
+				Some("en") => Viewer::LeftToRight,
+				_ => Viewer::Unknown,
+			}
+		};
+		let mut tags = core::mem::take(&mut self.tag_names);
+		tags.extend(extra_tags);
+		tags.sort_unstable_by_key(|tag| tag.to_lowercase());
+		tags.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+		let mut artists = core::mem::take(&mut self.artists);
+		artists.retain(|artist| !self.authors.contains(artist));
+		Manga {
+			title: self.title(),
+			cover: self.cover(editions),
+			url: Some(format!("{BASE_URL}/manga/{}", self.id)),
+			artists: (!artists.is_empty()).then_some(artists),
 			tags: (!tags.is_empty()).then_some(tags),
 			status: match self.status.as_deref() {
-				Some("Ongoing") => MangaStatus::Ongoing,
-				Some("Complete") => MangaStatus::Completed,
-				Some("Hiatus") => MangaStatus::Hiatus,
-				Some("Canceled") => MangaStatus::Cancelled,
+				Some("ongoing") => MangaStatus::Ongoing,
+				Some("completed") => MangaStatus::Completed,
+				Some("hiatus") => MangaStatus::Hiatus,
+				Some("cancelled") => MangaStatus::Cancelled,
 				_ => MangaStatus::Unknown,
 			},
-			content_rating,
-			// Korean and Chinese comics read as webtoons, which is how the site shows them.
-			viewer: match self.kind.as_deref() {
-				Some("Manhwa") | Some("Manhua") => Viewer::Webtoon,
-				Some("Manga") => Viewer::RightToLeft,
-				_ => Viewer::Unknown,
-			},
-			key,
-			..Default::default()
-		})
-	}
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Group {
-	pub name: Option<String>,
-}
-
-/// One upload of a chapter. A numbered chapter carries its alternates in `alts`.
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Release {
-	pub id: i64,
-	pub label: Option<String>,
-	pub at: Option<i64>,
-	pub group: Option<Group>,
-	/// Page width in pixels and download size in megabytes, which rank a group's uploads.
-	pub w: Option<i64>,
-	pub mb: Option<f64>,
-}
-
-/// The site numbers a volume either way round.
-#[derive(Deserialize)]
-#[serde(untagged)]
-pub enum Volume {
-	Number(f64),
-	Text(String),
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ChapterEntry {
-	#[serde(flatten)]
-	pub release: Release,
-	pub n: Option<f64>,
-	pub vol: Option<Volume>,
-	pub alts: Option<Vec<Release>>,
-}
-
-impl Release {
-	pub fn into_chapter(self, number: Option<f64>, volume: Option<&Volume>) -> Chapter {
-		let (title, bracketed) = self
-			.label
-			.as_deref()
-			.map(|label| split_label(label, number))
-			.unwrap_or_default();
-		let scanlator = self
-			.group
-			.and_then(|group| group.name)
-			.map(|name| clean_text(&name))
-			.filter(|name| !name.is_empty())
-			.or(bracketed);
-		Chapter {
-			url: Some(format!("{BASE_URL}/chapter/{}", self.id)),
-			key: self.id.to_string(),
-			// A label that only names the group is no title.
-			title: title.filter(|title| {
-				scanlator
-					.as_deref()
-					.is_none_or(|scanlator| !title.eq_ignore_ascii_case(scanlator))
-			}),
-			chapter_number: number.map(|number| number as f32),
-			volume_number: match volume {
-				Some(Volume::Number(number)) => Some(*number as f32),
-				Some(Volume::Text(text)) => text.trim().parse().ok(),
-				None => None,
-			},
-			// The catalogue times its uploads in milliseconds.
-			date_uploaded: self.at.map(|at| at / 1000),
-			scanlators: scanlator.map(|name| vec![name]),
+			content_rating: self.content_rating(),
+			viewer,
+			authors: (!self.authors.is_empty()).then_some(self.authors),
+			key: self.id,
 			..Default::default()
 		}
 	}
 }
 
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct SeriesList {
-	pub items: Option<Vec<Series>>,
-	pub has_next_page: bool,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct LatestItem {
-	pub chapter: ChapterEntry,
-	pub series: Series,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct LatestList {
-	pub items: Option<Vec<LatestItem>>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct SeriesDetail {
-	pub series: Series,
-	pub chapters: Option<Vec<ChapterEntry>>,
-}
-
-/// The download as the site quotes it: whole megabytes from a hundred up, one decimal below.
-fn size_label(mb: f64) -> Option<String> {
-	if mb <= 0.0 {
-		return None;
+impl From<Card> for Manga {
+	fn from(mut card: Card) -> Self {
+		Manga {
+			title: card.title(),
+			cover: card.cover(None),
+			url: Some(format!("{BASE_URL}/manga/{}", card.id)),
+			content_rating: card.content_rating(),
+			key: card.id,
+			..Default::default()
+		}
 	}
-	let size = if mb >= 100.0 {
-		format!("{mb:.0}")
-	} else {
-		format!("{mb:.1}")
-	};
-	Some(format!("{} MB", size.strip_suffix(".0").unwrap_or(&size)))
 }
 
-/// One row per group for each chapter, keeping a group's widest, then largest, upload.
-/// `main_only` keeps only the upload the site lists first; `show_size` keeps each size, named
-/// in the title.
-pub fn chapter_list(entries: Vec<ChapterEntry>, main_only: bool, show_size: bool) -> Vec<Chapter> {
-	// A release can also be listed under more than one chapter.
-	let mut ids: BTreeSet<i64> = BTreeSet::new();
-	let mut slots: BTreeMap<String, usize> = BTreeMap::new();
-	let mut kept: Vec<((i64, f64), Chapter)> = Vec::new();
-	for ChapterEntry {
-		release,
-		n,
-		vol,
-		alts,
-	} in entries
-	{
-		let alts = if main_only {
-			Vec::new()
+#[derive(Deserialize)]
+pub struct CardList {
+	#[serde(default)]
+	pub items: Vec<Card>,
+	/// Browse numbers its pages from zero.
+	pub pages: Option<i32>,
+}
+
+#[derive(Deserialize)]
+pub struct LatestItem {
+	pub manga: Card,
+	#[serde(default)]
+	pub chapters: Vec<ChapterEntry>,
+}
+
+#[derive(Deserialize)]
+pub struct LatestList {
+	#[serde(default)]
+	pub items: Vec<LatestItem>,
+}
+
+#[derive(Deserialize)]
+pub struct ChapterEntry {
+	pub id: String,
+	#[serde(default, deserialize_with = "number")]
+	volume: Option<f32>,
+	#[serde(default, deserialize_with = "number")]
+	number: Option<f32>,
+	title: Option<String>,
+	pub pages: Option<i32>,
+	date: Option<String>,
+	#[serde(default)]
+	pub groups: Vec<String>,
+	thumb: Option<String>,
+	/// Another group's upload of a chapter the site lists once.
+	#[serde(default)]
+	pub alt: bool,
+}
+
+pub fn group_key(name: &str) -> String {
+	let name = name.trim().to_lowercase();
+	let name = name
+		.strip_suffix("(official)")
+		.or_else(|| name.strip_suffix('✓'))
+		.unwrap_or(&name);
+	name.trim().into()
+}
+
+impl ChapterEntry {
+	/// As on the site: hidden only when every credit is blocked, and a joint "A & B" credit
+	/// counts when it splits into blocked names.
+	pub fn blocked_by(&self, blocked: &[String]) -> bool {
+		!blocked.is_empty()
+			&& !self.groups.is_empty()
+			&& self.groups.iter().all(|group| {
+				let parts: Vec<&str> = group.split(" & ").collect();
+				let mut splits = vec![true];
+				for end in 1..=parts.len() {
+					let split = (0..end).any(|start| {
+						splits[start]
+							&& blocked.contains(&group_key(&parts[start..end].join(" & ")))
+					});
+					splits.push(split);
+				}
+				splits[parts.len()]
+			})
+	}
+
+	/// Official numbering can restart each volume.
+	fn slot(&self, numbers_reset: bool) -> String {
+		if numbers_reset {
+			format!("{:?}|{:?}", self.volume, self.number)
 		} else {
-			alts.unwrap_or_default()
-		};
-		for release in core::iter::once(release).chain(alts) {
-			if !ids.insert(release.id) {
+			format!("{:?}", self.number)
+		}
+	}
+}
+
+fn base36(mut value: u32) -> String {
+	let mut digits = Vec::new();
+	loop {
+		digits.push(char::from_digit(value % 36, 36).unwrap_or('0'));
+		value /= 36;
+		if value == 0 {
+			break;
+		}
+	}
+	digits.into_iter().rev().collect()
+}
+
+impl From<ChapterEntry> for Chapter {
+	fn from(entry: ChapterEntry) -> Self {
+		let scanlators: Vec<String> = entry
+			.groups
+			.into_iter()
+			.filter_map(|group| {
+				let group = group.trim();
+				match group.strip_suffix(" (Official)") {
+					Some(name) => Some(format!("{} ✓", name.trim())),
+					None => (!group.is_empty()).then(|| group.into()),
+				}
+			})
+			.collect();
+		// The site's own thumbnail url, versioned by a djb2 hash of the thumb in base 36.
+		let thumbnail = entry.thumb.map(|thumb| {
+			let hash = thumb.bytes().fold(5381u32, |hash, byte| {
+				(hash << 5).wrapping_add(hash).wrapping_add(byte.into())
+			});
+			format!(
+				"{BASE_URL}/api/chapter-thumb/{}?w=160&v={}",
+				entry.id,
+				base36(hash)
+			)
+		});
+		Chapter {
+			url: Some(format!("{BASE_URL}/read/{}", entry.id)),
+			key: entry.id,
+			title: entry.title.filter(|title| !title.trim().is_empty()),
+			chapter_number: entry.number,
+			volume_number: entry.volume,
+			date_uploaded: entry.date.as_deref().and_then(|date| {
+				parse_date_with_options(date, "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "en_US_POSIX", "UTC")
+					.or_else(|| {
+						parse_date_with_options(
+							date,
+							"yyyy-MM-dd'T'HH:mm:ssXXX",
+							"en_US_POSIX",
+							"UTC",
+						)
+					})
+			}),
+			scanlators: (!scanlators.is_empty()).then_some(scanlators),
+			thumbnail,
+			..Default::default()
+		}
+	}
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterList {
+	#[serde(default)]
+	pub chapters: Vec<ChapterEntry>,
+	#[serde(default)]
+	pub numbers_reset: bool,
+}
+
+impl ChapterList {
+	/// Newest first, one row per group and chapter as the site lists them. Deduplicating keeps
+	/// the upload the site shows for each number, or another group's when that one is
+	/// blocked; unnumbered chapters all stay.
+	pub fn into_chapters(self, blocked: &[String], deduplicate: bool) -> Vec<Chapter> {
+		let mut kept: Vec<ChapterEntry> = Vec::new();
+		let mut slots: HashMap<String, usize> = HashMap::new();
+		for entry in self.chapters {
+			if entry.blocked_by(blocked) {
 				continue;
 			}
-			let quality = (
-				release.w.unwrap_or_default(),
-				release.mb.unwrap_or_default(),
-			);
-			let size = show_size.then(|| size_label(quality.1)).flatten();
-			let mut chapter = release.into_chapter(n, vol.as_ref());
-			let group = chapter
-				.scanlators
-				.as_ref()
-				.and_then(|names| names.first())
-				.map(|name| name.to_lowercase());
-			// Unnumbered releases are told apart by their titles.
-			let title = chapter.chapter_number.is_none().then_some(&chapter.title);
-			let slot = format!(
-				"{:?} {:?} {group:?} {title:?} {size:?}",
-				chapter.volume_number, chapter.chapter_number
-			);
-			if let Some(size) = size {
-				chapter.title = Some(match chapter.title {
-					Some(title) => format!("{title} ({size})"),
-					None => size,
-				});
+			if !deduplicate || entry.number.is_none() {
+				kept.push(entry);
+				continue;
 			}
-			match slots.get(&slot) {
+			match slots.get(&entry.slot(self.numbers_reset)) {
 				Some(&index) => {
-					if quality > kept[index].0 {
-						kept[index] = (quality, chapter);
+					if kept[index].alt && !entry.alt {
+						kept[index] = entry;
 					}
 				}
 				None => {
-					slots.insert(slot, kept.len());
-					kept.push((quality, chapter));
+					slots.insert(entry.slot(self.numbers_reset), kept.len());
+					kept.push(entry);
 				}
 			}
 		}
+		kept.into_iter().rev().map(Into::into).collect()
 	}
-	let mut chapters: Vec<Chapter> = kept.into_iter().map(|(_, chapter)| chapter).collect();
-	// Official releases restart their numbering each volume, so the list runs by volume, then
-	// number. Chapters not yet in a volume are the newest, and a whole volume heads its own.
-	let rank = |chapter: &Chapter| {
-		(
-			chapter.volume_number.unwrap_or(f32::INFINITY),
-			chapter.chapter_number.unwrap_or(f32::INFINITY),
-		)
-	};
-	chapters.sort_by(|a, b| {
-		let (a, b) = (rank(a), rank(b));
-		b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1))
-	});
-	chapters
 }
 
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Facet {
+#[derive(Deserialize)]
+pub struct Tag {
 	pub name: String,
-	pub category: Option<String>,
+	pub group: String,
 }
 
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Facets {
-	pub genres: Option<Vec<Facet>>,
+#[derive(Deserialize)]
+pub struct TagList {
+	pub tags: Vec<Tag>,
 }
 
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ReaderKey {
-	pub key: String,
-	/// The site's own clock, which signing uses so a wrong device clock cannot reject it.
-	pub now: i64,
+#[derive(Deserialize)]
+pub struct Publisher {
+	pub name: String,
 }
 
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ReaderPage {
-	pub src: String,
-	pub k: Option<String>,
-	pub n: Option<String>,
+#[derive(Deserialize)]
+pub struct PublisherList {
+	pub publishers: Vec<Publisher>,
 }
 
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ReaderChapter {
-	pub pages: Option<Vec<ReaderPage>>,
+#[derive(Deserialize)]
+pub struct Synopsis {
+	pub text: String,
 }
 
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ReaderResponse {
-	/// Absent or empty means the page keys are used as served.
-	pub wrap: Option<String>,
-	pub chapter: ReaderChapter,
+#[derive(Deserialize)]
+pub struct DetailedTag {
+	pub name: String,
+	#[serde(default)]
+	pub spoiler: bool,
+	#[serde(default)]
+	pub rated: u8,
 }
 
-/// The body of a refused read: a human check, or a wait the site names in seconds.
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct ReaderLimit {
-	pub error: Option<String>,
-	pub code: Option<String>,
-	pub reason: Option<String>,
-	pub transient: Option<bool>,
-	pub resign: Option<bool>,
-	pub retry_after_sec: Option<i64>,
+#[derive(Deserialize)]
+pub struct DetailedTags {
+	pub tags: Vec<DetailedTag>,
+}
+
+#[derive(Deserialize)]
+pub struct CoverEditions {
+	pub editions: Editions,
 }
