@@ -117,14 +117,14 @@ impl Card {
 		}
 	}
 
-	fn cover(&self, editions: Option<&Editions>) -> Option<String> {
+	fn cover(&mut self, editions: Option<&Editions>) -> Option<String> {
 		let editions = editions.or(self.editions.as_ref());
 		let edition = if settings::original_covers() {
 			editions.and_then(|editions| editions.o.as_deref().map(|o| format!("ed-o-{o}.webp")))
 		} else {
 			editions.and_then(|editions| editions.e.as_deref().map(|e| format!("ed-e-{e}.webp")))
 		};
-		let file = edition.or_else(|| self.cover.clone())?;
+		let file = edition.or_else(|| self.cover.take())?;
 		// Covers are bare file names, so the size starts the query.
 		Some(format!("{CDN_URL}/api/cover/{}/{file}?s=512", self.id))
 	}
@@ -315,16 +315,15 @@ impl From<ChapterEntry> for Chapter {
 			title: entry.title.filter(|title| !title.trim().is_empty()),
 			chapter_number: entry.number,
 			volume_number: entry.volume,
+			// Older chapters carry only the day.
 			date_uploaded: entry.date.as_deref().and_then(|date| {
-				parse_date_with_options(date, "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "en_US_POSIX", "UTC")
-					.or_else(|| {
-						parse_date_with_options(
-							date,
-							"yyyy-MM-dd'T'HH:mm:ssXXX",
-							"en_US_POSIX",
-							"UTC",
-						)
-					})
+				[
+					"yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+					"yyyy-MM-dd'T'HH:mm:ssXXX",
+					"yyyy-MM-dd",
+				]
+				.into_iter()
+				.find_map(|format| parse_date_with_options(date, format, "en_US_POSIX", "UTC"))
 			}),
 			scanlators: (!scanlators.is_empty()).then_some(scanlators),
 			thumbnail,
