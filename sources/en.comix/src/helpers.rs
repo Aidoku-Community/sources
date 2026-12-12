@@ -21,7 +21,16 @@ fn is_official_like(ch: &ComixChapter) -> bool {
 	ch.group.as_ref().is_some_and(|g| g.id == 10702) || ch.is_official
 }
 
-fn is_better(new_ch: &ComixChapter, cur: &ComixChapter) -> bool {
+/// Scanlator shown for a chapter version; also the group remembered per manga.
+pub fn group_label(ch: &ComixChapter) -> Option<String> {
+	match &ch.group {
+		Some(group) => Some(group.name.clone()),
+		None if ch.is_official => Some("Official".into()),
+		None => None,
+	}
+}
+
+pub fn is_better(new_ch: &ComixChapter, cur: &ComixChapter) -> bool {
 	let official_new = is_official_like(new_ch);
 	let official_cur = is_official_like(cur);
 

@@ -27,6 +27,46 @@ const CONTENT_TYPES: &[&str] = &["manga", "manhwa", "manhua", "other"];
 // adult, boys love, ecchi, girls love, hentai, smut
 const NSFW_GENRE_IDS: &[&str] = &["87264", "8", "87265", "13", "87266", "87268"];
 
+// other versions tried when a chapter version fails to load
+const MAX_CHAPTER_FALLBACKS: usize = 3;
+
+/// Pages of one chapter version; `None` when this version is broken.
+fn fetch_pages(web_view: &mut ComixWebView, api_url: &str, id: &str) -> Result<Option<Vec<Page>>> {
+	let response = web_view
+		.build_request(&format!("{api_url}/chapters/{id}"))?
+		.send()?;
+	// only a missing or empty chapter counts as broken; challenges, rate limits and
+	// decoding errors hit every version alike, so report them instead
+	if response.status_code() == 404 {
+		return Ok(None);
+	}
+	let Some(result) = web_view
+		.decode_json_owned::<ChapterResponse>(&response)?
+		.result
+	else {
+		return Ok(None);
+	};
+
+	let base_url = result.pages.base_url.trim_end_matches('/');
+	let pages: Vec<Page> = result
+		.pages
+		.items
+		.into_iter()
+		.map(|page| {
+			let url = if page.url.starts_with("http") {
+				page.url
+			} else {
+				format!("{base_url}/{}", page.url.trim_start_matches('/'))
+			};
+			Page {
+				content: PageContent::url(url),
+				..Default::default()
+			}
+		})
+		.collect();
+	Ok((!pages.is_empty()).then_some(pages))
+}
+
 struct Comix {
 	web_view: RefCell<ComixWebView>,
 }
@@ -266,34 +306,52 @@ impl Source for Comix {
 		Ok(manga)
 	}
 
-	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
+	fn get_page_list(&self, manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
 		let mut web_view = self.web_view.borrow_mut();
 		let api_url = settings::api_url();
-		let url = format!("{api_url}/chapters/{}", chapter.key);
-		let response = web_view.build_request(&url)?.send()?;
-		let json: ChapterResponse = web_view.decode_json_owned(&response)?;
+		if let Some(pages) = fetch_pages(&mut web_view, &api_url, &chapter.key)? {
+			return Ok(pages);
+		}
 
-		let Some(result) = json.result else {
-			bail!("Missing chapter")
+		// this version is broken: try the other groups' versions of the same chapter,
+		// starting with the group that worked last time for this manga
+		let preferred = settings::preferred_group(&manga.key);
+		let Some(number) = chapter.chapter_number else {
+			bail!("Failed to load chapter")
 		};
-
-		let base_url = result.pages.base_url.trim_end_matches('/');
-		Ok(result
-			.pages
-			.items
-			.into_iter()
-			.map(|page| {
-				let url = if page.url.starts_with("http") {
-					page.url
+		let url = format!(
+			"{api_url}/manga/{}/chapters?number={number}&limit=100&page=1",
+			manga.key
+		);
+		let response = web_view.build_request(&url)?.send()?;
+		let mut versions = web_view
+			.decode_json_owned::<ChapterDetailsResponse>(&response)?
+			.result
+			.items;
+		versions.retain(|v| v.number == number && v.id.to_string() != chapter.key);
+		let is_preferred =
+			|v: &ComixChapter| preferred.is_some() && helpers::group_label(v) == preferred;
+		versions.sort_by(|a, b| {
+			is_preferred(b).cmp(&is_preferred(a)).then_with(|| {
+				if helpers::is_better(a, b) {
+					core::cmp::Ordering::Less
+				} else if helpers::is_better(b, a) {
+					core::cmp::Ordering::Greater
 				} else {
-					format!("{base_url}/{}", page.url.trim_start_matches('/'))
-				};
-				Page {
-					content: PageContent::url(url),
-					..Default::default()
+					core::cmp::Ordering::Equal
 				}
 			})
-			.collect())
+		});
+
+		for version in versions.iter().take(MAX_CHAPTER_FALLBACKS) {
+			if let Some(pages) = fetch_pages(&mut web_view, &api_url, &version.id.to_string())? {
+				if let Some(group) = helpers::group_label(version) {
+					settings::set_preferred_group(&manga.key, &group);
+				}
+				return Ok(pages);
+			}
+		}
+		bail!("No working version of chapter {number} found")
 	}
 }
 

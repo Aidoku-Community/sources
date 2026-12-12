@@ -272,18 +272,13 @@ impl ComixChapter {
 impl From<ComixChapter> for Chapter {
 	fn from(value: ComixChapter) -> Self {
 		let created_at = value.created_at();
+		let scanlator = helpers::group_label(&value);
 		Chapter {
 			key: value.id.to_string(),
 			title: (!value.name.is_empty()).then_some(value.name),
 			chapter_number: Some(value.number),
 			date_uploaded: Some(created_at),
-			scanlators: if let Some(group) = value.group {
-				Some(vec![group.name])
-			} else if value.is_official {
-				Some(vec!["Official".into()])
-			} else {
-				None
-			},
+			scanlators: scanlator.map(|s| vec![s]),
 			url: Some(format!(
 				"{}/{}",
 				settings::base_url(),
