@@ -222,7 +222,7 @@
 			{
 				"type": "login",
 				"method": "web",
-				"url": "https://comix.to/@waf/challenge?return=/",
+				"url": "https://comix.ws/@waf/challenge?return=/",
 				"key": "verify",
 				"title": "Verify Comix Captcha",
 				"logoutTitle": "Re-Verify Comix Captcha",

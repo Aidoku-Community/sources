@@ -2,8 +2,8 @@
 	"info": {
 		"id": "en.comix",
 		"name": "Comix",
-		"version": 27,
-		"url": "https://comix.to",
+		"version": 28,
+		"urls": ["https://comix.ws", "https://comix.li", "https://comix.st"],
 		"contentRating": 1,
 		"languages": ["en"],
 		"minAppVersion": "0.8.4"
@@ -15,5 +15,8 @@
 		{
 			"id": "Trending Manga"
 		}
-	]
+	],
+	"config": {
+		"allowsBaseUrlSelect": true
+	}
 }

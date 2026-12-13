@@ -1,4 +1,4 @@
-use crate::{BASE_URL, helpers, settings};
+use crate::{helpers, settings};
 use aidoku::{
 	Chapter, ContentRating, Manga, MangaPageResult, MangaStatus, Viewer,
 	alloc::{String, Vec, string::ToString, vec},
@@ -64,8 +64,14 @@ pub struct ChapterResponse {
 }
 
 #[derive(Deserialize)]
-pub struct TermResponse {
-	pub result: TermItems,
+pub struct TagSearchResponse {
+	pub result: Vec<TagSearchItem>,
+}
+
+#[derive(Deserialize)]
+pub struct TagSearchItem {
+	pub id: i32,
+	pub label: String,
 }
 
 #[derive(Deserialize)]
@@ -108,12 +114,6 @@ impl From<MangaItems> for MangaPageResult {
 pub struct ChapterItems {
 	pub items: Vec<ComixChapter>,
 	pub meta: Pagination,
-}
-
-#[derive(Deserialize)]
-pub struct TermItems {
-	pub items: Vec<Term>,
-	// pub pagination: Pagination,
 }
 
 #[derive(Deserialize)]
@@ -195,18 +195,23 @@ impl ComixManga {
 
 impl From<ComixManga> for Manga {
 	fn from(value: ComixManga) -> Self {
-		let url = format!("{BASE_URL}/{}", value.url.trim_start_matches('/'));
+		let base_url = settings::base_url();
+		let url = format!("{base_url}/{}", value.url.trim_start_matches('/'));
 		Self {
 			key: value.hid,
 			title: value.title,
-			cover: match value.poster {
-				Some(poster) => match settings::image_quality().as_str() {
-					"medium" => Some(poster.medium),
-					"large" => Some(poster.large),
-					_ => Some(poster.medium),
-				},
-				None => None,
-			},
+			cover: value.poster.map(|poster| {
+				let path = match settings::image_quality().as_str() {
+					"large" => poster.large,
+					_ => poster.medium,
+				};
+				// the api returns relative paths like /images/covers/...
+				if path.starts_with("http") {
+					path
+				} else {
+					format!("{base_url}/{}", path.trim_start_matches('/'))
+				}
+			}),
 			artists: value
 				.artists
 				.map(|v| v.into_iter().map(|t| t.title).collect()),
@@ -279,7 +284,11 @@ impl From<ComixChapter> for Chapter {
 			} else {
 				None
 			},
-			url: Some(format!("{BASE_URL}/{}", value.url.trim_start_matches('/'))),
+			url: Some(format!(
+				"{}/{}",
+				settings::base_url(),
+				value.url.trim_start_matches('/')
+			)),
 			..Default::default()
 		}
 	}
