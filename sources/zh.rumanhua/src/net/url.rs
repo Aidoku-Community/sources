@@ -1,38 +1,44 @@
 use crate::net::BASE_URL;
 use aidoku::{
-	Chapter, FilterValue,
-	alloc::{String, Vec, format, string::ToString},
+	alloc::{String, string::ToString},
+	prelude::format,
 };
 
-pub fn get_absolute_url(url: &str) -> String {
-	if url.starts_with("//") {
-		format!("https:{}", url)
-	} else if url.starts_with('/') {
-		format!("{}{}", BASE_URL, url)
-	} else {
-		url.to_string()
-	}
+/// still pages
+const RESERVED: &[&str] = &["sort", "rank", "static"];
+
+pub fn manga_url(manga_key: &str) -> String {
+	format!("{BASE_URL}/{manga_key}/")
 }
 
-pub fn extract_key(url: &str) -> Option<String> {
-	let clean = url.trim_end_matches('/');
-	let segment = clean.split('/').next_back()?;
-	if segment.chars().all(|c| c.is_ascii_digit()) {
-		Some(segment.to_string())
-	} else {
-		None
-	}
+pub fn chapter_url(manga_key: &str, chapter_key: &str) -> String {
+	format!("{BASE_URL}/{manga_key}/{chapter_key}.html")
 }
 
-pub fn extract_chapter_key(url: &str) -> Option<String> {
-	let clean = url.trim_end_matches('/');
-	let path_idx = clean.rfind('/')?;
-	let segment = &clean[path_idx + 1..];
-	if segment.ends_with(".html") {
-		Some(segment.to_string())
-	} else {
-		None
-	}
+fn is_id(segment: &str) -> bool {
+	!segment.is_empty()
+		&& segment.chars().all(|c| c.is_ascii_alphanumeric())
+		&& !RESERVED.contains(&segment)
+}
+
+pub fn parse_path(url: &str) -> Option<(String, Option<String>)> {
+	let path = match url.find("://") {
+		Some(idx) => {
+			let after_scheme = &url[idx + 3..];
+			&after_scheme[after_scheme.find('/').unwrap_or(after_scheme.len())..]
+		}
+		None => url,
+	};
+	let path = path.split(['?', '#']).next().unwrap_or_default();
+	let mut segments = path.split('/').filter(|s| !s.is_empty());
+
+	let manga_key = segments.next().filter(|s| is_id(s))?;
+	let chapter_key = segments
+		.next()
+		.and_then(|s| s.strip_suffix(".html"))
+		.filter(|s| is_id(s))
+		.map(ToString::to_string);
+	Some((manga_key.to_string(), chapter_key))
 }
 
 pub fn extract_chapter_number(title: &str) -> Option<f32> {
@@ -47,61 +53,4 @@ pub fn extract_chapter_number(title: &str) -> Option<f32> {
 		}
 	}
 	num_str.parse::<f32>().ok()
-}
-
-pub fn get_search_url(query: Option<String>, page: i32, filters: Vec<FilterValue>) -> String {
-	if let Some(q) = query {
-		let encoded = aidoku::helpers::uri::encode_uri(q);
-		return if page <= 1 {
-			format!("{}/search/{}", BASE_URL, encoded)
-		} else {
-			format!("{}/search/{}/{}", BASE_URL, encoded, page)
-		};
-	}
-
-	let mut leaderboard_id: Option<String> = None;
-	let mut status_id: Option<String> = None;
-	let mut audience_id: Option<String> = None;
-
-	for filter in filters {
-		if let FilterValue::Select { id, value } = filter {
-			if id == "leaderboard" {
-				leaderboard_id = Some(value);
-				break;
-			} else if id == "status" {
-				status_id = Some(value);
-			} else if id == "audience" {
-				audience_id = Some(value);
-			}
-		}
-	}
-
-	if let Some(id) = leaderboard_id {
-		return format!("{}/custom/{}?page={}", BASE_URL, id, page);
-	}
-
-	let mut url = format!("{}/category", BASE_URL);
-	if let Some(id) = status_id {
-		url = format!("{}/finish/{}", url, id);
-	}
-	if let Some(id) = audience_id {
-		url = format!("{}/list/{}", url, id);
-	}
-
-	format!("{}?page={}", url, page)
-}
-
-pub fn get_chapter_url(chapter: &Chapter) -> String {
-	if let Some(ref u) = chapter.url
-		&& !u.is_empty()
-	{
-		return u.clone();
-	}
-	if chapter.key.starts_with("http") {
-		chapter.key.clone()
-	} else if chapter.key.contains("/show/") {
-		get_absolute_url(&chapter.key)
-	} else {
-		get_absolute_url(&format!("/show/{}", chapter.key))
-	}
 }

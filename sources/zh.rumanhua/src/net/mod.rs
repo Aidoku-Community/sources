@@ -1,18 +1,36 @@
 mod url;
 
-pub use url::{
-	extract_chapter_key, extract_chapter_number, extract_key, get_absolute_url, get_chapter_url,
-	get_search_url,
+pub use url::{chapter_url, extract_chapter_number, manga_url, parse_path};
+
+use aidoku::{
+	Result,
+	alloc::{String, Vec},
+	helpers::uri::encode_uri_component,
+	imports::net::Request,
+	prelude::format,
 };
 
-use aidoku::{Result, imports::net::Request};
+// Only plain HTTP works
+pub const BASE_URL: &str = "http://www.rumanhua2.com";
 
-pub const BASE_URL: &str = "https://m.rumanhua.org";
+const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 pub fn get_request(url: &str) -> Result<Request> {
-	Ok(Request::get(url)?
-		.header("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1")
-		.header("Referer", "https://m.rumanhua.org/")
-		.header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-		.header("Cookie", "usepc=0"))
+	Ok(Request::get(url)?.header("User-Agent", USER_AGENT))
+}
+
+/// Build /morechapter
+pub fn post_request(path: &str, form: &[(&str, &str)]) -> Result<Request> {
+	let body = form
+		.iter()
+		.map(|(k, v)| format!("{}={}", k, encode_uri_component(v)))
+		.collect::<Vec<String>>()
+		.join("&");
+	Ok(Request::post(format!("{BASE_URL}{path}"))?
+		.header("User-Agent", USER_AGENT)
+		.header(
+			"Content-Type",
+			"application/x-www-form-urlencoded; charset=UTF-8",
+		)
+		.body(body))
 }
