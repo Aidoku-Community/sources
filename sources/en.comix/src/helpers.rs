@@ -22,10 +22,10 @@ fn is_official_like(ch: &ComixChapter) -> bool {
 }
 
 /// Scanlator shown for a chapter version; also the group remembered per manga.
-pub fn group_label(ch: &ComixChapter) -> Option<String> {
+pub fn group_label(ch: &ComixChapter) -> Option<&str> {
 	match &ch.group {
-		Some(group) => Some(group.name.clone()),
-		None if ch.is_official => Some("Official".into()),
+		Some(group) => Some(&group.name),
+		None if ch.is_official => Some("Official"),
 		None => None,
 	}
 }

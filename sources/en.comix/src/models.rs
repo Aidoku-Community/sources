@@ -272,7 +272,7 @@ impl ComixChapter {
 impl From<ComixChapter> for Chapter {
 	fn from(value: ComixChapter) -> Self {
 		let created_at = value.created_at();
-		let scanlator = helpers::group_label(&value);
+		let scanlator = helpers::group_label(&value).map(String::from);
 		Chapter {
 			key: value.id.to_string(),
 			title: (!value.name.is_empty()).then_some(value.name),

@@ -30,6 +30,40 @@ const NSFW_GENRE_IDS: &[&str] = &["87264", "8", "87265", "13", "87266", "87268"]
 // other versions tried when a chapter version fails to load
 const MAX_CHAPTER_FALLBACKS: usize = 3;
 
+/// Number of a chapter version. Looked up by its key in the chapter list when the app
+/// only passes the manga and chapter keys.
+fn chapter_number(
+	web_view: &mut ComixWebView,
+	api_url: &str,
+	manga_key: &str,
+	chapter: &Chapter,
+) -> Result<Option<f32>> {
+	if chapter.chapter_number.is_some() {
+		return Ok(chapter.chapter_number);
+	}
+	let mut page = 1;
+	loop {
+		let url = format!(
+			"{api_url}/manga/{manga_key}/chapters?limit=100&page={page}&order[number]=desc"
+		);
+		let response = web_view.build_request(&url)?.send()?;
+		let result = web_view
+			.decode_json_owned::<ChapterDetailsResponse>(&response)?
+			.result;
+		if let Some(found) = result
+			.items
+			.iter()
+			.find(|c| c.id.to_string() == chapter.key)
+		{
+			return Ok(Some(found.number));
+		}
+		if result.meta.page >= result.meta.last_page {
+			return Ok(None);
+		}
+		page += 1;
+	}
+}
+
 /// Pages of one chapter version; `None` when this version is broken.
 fn fetch_pages(web_view: &mut ComixWebView, api_url: &str, id: &str) -> Result<Option<Vec<Page>>> {
 	let response = web_view
@@ -316,7 +350,7 @@ impl Source for Comix {
 		// this version is broken: try the other groups' versions of the same chapter,
 		// starting with the group that worked last time for this manga
 		let preferred = settings::preferred_group(&manga.key);
-		let Some(number) = chapter.chapter_number else {
+		let Some(number) = chapter_number(&mut web_view, &api_url, &manga.key, &chapter)? else {
 			bail!("Failed to load chapter")
 		};
 		let url = format!(
@@ -329,8 +363,9 @@ impl Source for Comix {
 			.result
 			.items;
 		versions.retain(|v| v.number == number && v.id.to_string() != chapter.key);
-		let is_preferred =
-			|v: &ComixChapter| preferred.is_some() && helpers::group_label(v) == preferred;
+		let is_preferred = |v: &ComixChapter| {
+			preferred.is_some() && helpers::group_label(v) == preferred.as_deref()
+		};
 		versions.sort_by(|a, b| {
 			is_preferred(b).cmp(&is_preferred(a)).then_with(|| {
 				if helpers::is_better(a, b) {
@@ -346,7 +381,7 @@ impl Source for Comix {
 		for version in versions.iter().take(MAX_CHAPTER_FALLBACKS) {
 			if let Some(pages) = fetch_pages(&mut web_view, &api_url, &version.id.to_string())? {
 				if let Some(group) = helpers::group_label(version) {
-					settings::set_preferred_group(&manga.key, &group);
+					settings::set_preferred_group(&manga.key, group);
 				}
 				return Ok(pages);
 			}
