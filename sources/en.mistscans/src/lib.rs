@@ -2,7 +2,7 @@
 use aidoku::{Source, prelude::*};
 use keyoapp::{ImplV2, KeyoappV2, Params};
 
-const BASE_URL: &str = "https://mistscans.org";
+const BASE_URL: &str = "https://mistscans.to";
 
 struct MistScans;
 
