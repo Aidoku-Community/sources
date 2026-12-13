@@ -15,7 +15,6 @@
 	},
 	"config": {
 		"hidesFiltersWhileSearching": true,
-		"supportsAuthorSearch": false,
 		"breakingChangeVersion": 3
 	}
 }
