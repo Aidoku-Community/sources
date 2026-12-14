@@ -29,6 +29,21 @@ pub fn api_url() -> String {
 	format!("{}/api/v1", base_url())
 }
 
+const PREFERRED_GROUP_KEY: &str = "preferredGroup";
+
+/// Group whose version of a chapter last loaded after another version failed.
+pub fn preferred_group(manga_key: &str) -> Option<String> {
+	defaults_get::<String>(&format!("{PREFERRED_GROUP_KEY}.{manga_key}"))
+		.filter(|group| !group.is_empty())
+}
+
+pub fn set_preferred_group(manga_key: &str, group: &str) {
+	defaults_set(
+		&format!("{PREFERRED_GROUP_KEY}.{manga_key}"),
+		DefaultValue::String(group.into()),
+	);
+}
+
 pub fn hide_nsfw() -> bool {
 	defaults_get::<bool>(HIDE_NSFW_KEY).unwrap_or(true)
 }
