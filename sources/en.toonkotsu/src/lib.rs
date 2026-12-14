@@ -206,7 +206,7 @@ impl ListingProvider for Toonkotsu {
 
 impl ImageRequestProvider for Toonkotsu {
 	fn get_image_request(&self, url: String, _context: Option<PageContext>) -> Result<Request> {
-		Ok(Request::get(url)?.header("Referer", &format!("{BASE_URL}/")))
+		Ok(Request::get(reader::page_url(url))?.header("Referer", &format!("{BASE_URL}/")))
 	}
 }
 
@@ -216,14 +216,29 @@ impl PageImageProcessor for Toonkotsu {
 		response: ImageResponse,
 		_context: Option<PageContext>,
 	) -> Result<ImageRef> {
-		let svg = response.headers.iter().any(|(name, value)| {
-			name.eq_ignore_ascii_case("content-type") && value.contains("svg")
-		});
-		if svg {
-			reader::stitch(&response.image.data())
-		} else {
-			Ok(response.image)
+		// A page that failed to load arrives as a placeholder with a 404.
+		if response.code >= 400
+			&& let Some(url) = response.request.url.as_deref()
+		{
+			return reader::retry(url);
 		}
+		// A page from the app's disk cache arrives without headers. The app decodes every image it
+		// can before this, so one it could not decode is told apart by its bytes.
+		let svg = response
+			.headers
+			.iter()
+			.find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+			.map_or_else(
+				|| response.image.width() <= 0.0,
+				|(_, value)| value.contains("svg"),
+			);
+		if svg {
+			let data = response.image.data();
+			if reader::is_svg(&data) {
+				return reader::stitch(&data);
+			}
+		}
+		Ok(response.image)
 	}
 }
 
