@@ -3,7 +3,7 @@ use aidoku::{
 	Chapter, DeepLinkResult, FilterValue, HomeComponent, HomeComponentValue, HomeLayout,
 	HomePartialResult, Link, Listing, Manga, MangaPageResult, Page, PageContent, PageContext,
 	Result,
-	alloc::{String, Vec, string::ToString},
+	alloc::{String, Vec, string::ToString, vec},
 	helpers::uri::QueryParameters,
 	imports::{net::Request, std::send_partial_result},
 	prelude::*,
@@ -21,9 +21,21 @@ pub trait Impl {
 		page: i32,
 		filters: Vec<FilterValue>,
 	) -> Result<MangaPageResult> {
+		if let Some((slug, _)) = query
+			.as_deref()
+			.map(str::trim)
+			.and_then(|url| url.strip_prefix(params.base_url.as_ref()))
+			.and_then(parse_link)
+			&& let Ok(manga) = manga_details(&params.api_url, slug)
+		{
+			return Ok(MangaPageResult {
+				entries: vec![manga.into_manga(&params.base_url)],
+				has_next_page: false,
+			});
+		}
 		let mut qs = QueryParameters::new();
-		if let Some(query) = query {
-			qs.push("q", Some(&query));
+		if query.is_some() {
+			qs.push("q", query.as_deref());
 		}
 		for filter in filters {
 			match filter {
@@ -90,12 +102,14 @@ pub trait Impl {
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
-		let page: MangaPage = next_data(&format!("{}{}", params.base_url, manga.key))?;
-		let details = page.initial_manga;
-		let id = details.id.clone();
+		let (slug, _) = parse_link(&manga.key).ok_or(error!("Invalid manga key"))?;
+		let mut details = manga_details(&params.api_url, slug)?;
+		let id = core::mem::take(&mut details.id);
+		let slug = core::mem::take(&mut details.slug);
 
 		if needs_details {
-			manga.copy_from(details.into_manga(&params.base_url, manga.key.clone()));
+			let key = core::mem::take(&mut manga.key);
+			manga.copy_from(details.into_details(&params.base_url, key, params.viewer_override));
 			if needs_chapters {
 				send_partial_result(&manga);
 			}
@@ -109,7 +123,7 @@ pub trait Impl {
 					.data
 					.chapters
 					.into_iter()
-					.map(|chapter| chapter.into_chapter(&params.base_url))
+					.filter_map(|chapter| chapter.into_chapter(Some(&params.base_url), &slug))
 					.collect(),
 			);
 		}
@@ -118,10 +132,19 @@ pub trait Impl {
 	}
 
 	fn get_page_list(&self, params: &Params, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		let page: ChapterPage = next_data(&format!("{}{}", params.base_url, chapter.key))?;
-		Ok(page
-			.initial_chapter
-			.images
+		let Some((slug, Some(chapter))) = parse_link(&chapter.key) else {
+			bail!("Invalid chapter key");
+		};
+		let response: ApiResponse<ChapterData> = Request::get(format!(
+			"{}/titles/by-slug/{slug}/chapters/{chapter}?include=details",
+			params.api_url
+		))?
+		.json_owned()?;
+		let images = response.data.chapter.images;
+		if images.is_empty() || images.iter().any(|url| url.trim().is_empty()) {
+			bail!("Missing chapter images");
+		}
+		Ok(images
 			.into_iter()
 			.map(|url| Page {
 				content: PageContent::url(url),
@@ -163,13 +186,15 @@ pub trait Impl {
 			.map(|(_, _, path)| Ok(Request::get(format!("{}/{path}", params.api_url))?))
 			.collect::<Result<Vec<_>>>()?;
 		// Returning the layout drops a failed section's placeholder
+		let mut failure = None;
 		let components = sections
 			.iter()
 			.zip(Request::send_all(requests))
 			.filter_map(|((title, listing, _), response)| {
 				let response = response
-					.ok()?
-					.get_json_owned::<ApiResponse<SearchData>>()
+					.map_err(Into::into)
+					.and_then(|response| response.get_json_owned::<ApiResponse<SearchData>>())
+					.map_err(|err| failure = Some(err))
 					.ok()?;
 				Some(home_component(
 					&params.base_url,
@@ -178,9 +203,15 @@ pub trait Impl {
 					response.data.items,
 				))
 			})
+			.filter(|component| match &component.value {
+				HomeComponentValue::BigScroller { entries, .. } => !entries.is_empty(),
+				HomeComponentValue::Scroller { entries, .. } => !entries.is_empty(),
+				HomeComponentValue::MangaChapterList { entries, .. } => !entries.is_empty(),
+				_ => true,
+			})
 			.collect::<Vec<_>>();
 		if components.is_empty() {
-			bail!("The site didn't answer");
+			return Err(failure.unwrap_or_else(|| error!("No home sections available")));
 		}
 		Ok(HomeLayout { components })
 	}
@@ -195,20 +226,20 @@ pub trait Impl {
 	}
 
 	fn handle_deep_link(&self, params: &Params, url: String) -> Result<Option<DeepLinkResult>> {
-		let Some(path) = url.strip_prefix(params.base_url.as_ref()) else {
+		let Some((manga, chapter)) = url
+			.strip_prefix(params.base_url.as_ref())
+			.and_then(parse_link)
+		else {
 			return Ok(None);
 		};
-		let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
-		Ok(match parts[..] {
-			[manga] => Some(DeepLinkResult::Manga {
-				key: format!("/{manga}"),
-			}),
-			[manga, chapter] => Some(DeepLinkResult::Chapter {
-				manga_key: format!("/{manga}"),
-				key: format!("/{manga}/{chapter}"),
-			}),
-			_ => None,
-		})
+		let key = format!("/{manga}");
+		Ok(Some(match chapter {
+			Some(chapter) => DeepLinkResult::Chapter {
+				key: format!("{key}/{chapter}"),
+				manga_key: key,
+			},
+			None => DeepLinkResult::Manga { key },
+		}))
 	}
 }
 
@@ -223,26 +254,22 @@ fn home_component(
 		name: title.into(),
 		..Default::default()
 	});
+	let items = items.into_iter().filter(SearchItem::is_valid);
 	let value = match listing_id {
 		None => HomeComponentValue::BigScroller {
-			entries: items
-				.into_iter()
-				.map(|item| item.into_featured(base_url))
-				.collect(),
+			entries: items.map(|item| item.into_featured(base_url)).collect(),
 			auto_scroll_interval: None,
 		},
 		// The site shows each title's newest chapter in these rows
 		Some("popular_updates" | "latest") => HomeComponentValue::MangaChapterList {
 			page_size: Some(5),
 			entries: items
-				.into_iter()
 				.filter_map(|item| item.into_manga_with_chapter(base_url))
 				.collect(),
 			listing: link,
 		},
 		Some(_) => HomeComponentValue::Scroller {
 			entries: items
-				.into_iter()
 				.map(|item| item.into_manga(base_url).into())
 				.collect::<Vec<Link>>(),
 			listing: link,

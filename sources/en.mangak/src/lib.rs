@@ -19,6 +19,7 @@ impl Impl for MangaK {
 			featured_title: "Most Views".into(),
 			featured_path: "titles/search?source=ranking&sort=views&limit=10".into(),
 			latest_title: "Recently Updated".into(),
+			..Default::default()
 		}
 	}
 }

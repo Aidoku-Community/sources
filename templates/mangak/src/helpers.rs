@@ -1,8 +1,7 @@
-use crate::models::NextData;
+use crate::models::{ApiResponse, MangaData, SearchItem};
 use aidoku::{
-	ContentRating, MangaStatus, Result, alloc::string::String, imports::net::Request, prelude::*,
+	ContentRating, MangaStatus, Result, alloc::String, imports::net::Request, prelude::*,
 };
-use serde::de::DeserializeOwned;
 
 pub const SORTS: [Option<&str>; 10] = [
 	None, // Best Match sends no sort, as on the site
@@ -28,16 +27,36 @@ pub fn listing_path(id: &str) -> &'static str {
 	}
 }
 
-pub fn next_data<T: DeserializeOwned>(url: &str) -> Result<T> {
-	let html = Request::get(url)?.html()?;
-	let script = html
-		.select_first("script#__NEXT_DATA__")
-		.ok_or_else(|| error!("Missing __NEXT_DATA__"))?;
-	let json = script
-		.data()
-		.or_else(|| script.html())
-		.ok_or_else(|| error!("Empty __NEXT_DATA__"))?;
-	Ok(serde_json::from_str::<NextData<T>>(&json)?.props.page_props)
+// Keep the original slug keys even when the site prefixes both slugs with IDs.
+pub fn parse_link(path: &str) -> Option<(&str, Option<&str>)> {
+	let path = path.split(['?', '#']).next()?.trim_end_matches('/');
+	let mut parts = path.strip_prefix('/')?.split('/');
+	let first = parts.next()?;
+	let (manga, chapter) = if first == "titles" {
+		let manga = parts.next()?.split_once('-')?.1;
+		let chapter = match parts.next() {
+			Some(part) => Some(part.split_once('-')?.1),
+			None => None,
+		};
+		(manga, chapter)
+	} else {
+		(first, parts.next())
+	};
+	if parts.next().is_some() || manga.is_empty() || chapter == Some("") {
+		return None;
+	}
+	Some((manga, chapter))
+}
+
+pub fn manga_details(api_url: &str, slug: &str) -> Result<SearchItem> {
+	// parse_link strips the query before extracting the slug.
+	let response = Request::get(format!("{api_url}/titles/by-slug/{slug}?include=details"))?
+		.json_owned::<ApiResponse<MangaData>>()?;
+	let manga = response.data.title;
+	if !manga.is_valid() || manga.id.trim().is_empty() {
+		bail!("Invalid manga details");
+	}
+	Ok(manga)
 }
 
 pub fn content_rating(genres: &[String]) -> ContentRating {
