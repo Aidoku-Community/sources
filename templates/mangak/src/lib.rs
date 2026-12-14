@@ -1,7 +1,7 @@
 #![no_std]
 use aidoku::{
 	Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, Home, HomeLayout, ImageRequestProvider,
-	Listing, ListingProvider, Manga, MangaPageResult, Page, PageContext, Result, Source,
+	Listing, ListingProvider, Manga, MangaPageResult, Page, PageContext, Result, Source, Viewer,
 	alloc::{String, Vec, borrow::Cow},
 	imports::net::Request,
 };
@@ -18,6 +18,8 @@ pub struct Params {
 	pub featured_title: Cow<'static, str>,
 	pub featured_path: Cow<'static, str>,
 	pub latest_title: Cow<'static, str>,
+	/// Used in place of the series type, for sites that carry almost only one kind.
+	pub viewer_override: Option<Viewer>,
 }
 
 impl Default for Params {
@@ -28,6 +30,7 @@ impl Default for Params {
 			featured_title: "Top This Week".into(),
 			featured_path: "titles/search?source=ranking&top_views=week&limit=10".into(),
 			latest_title: "Latest Updates".into(),
+			viewer_override: None,
 		}
 	}
 }

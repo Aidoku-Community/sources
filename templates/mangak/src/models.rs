@@ -2,7 +2,7 @@ use crate::helpers::{content_rating, manga_status};
 use aidoku::{
 	Chapter, Manga, MangaPageResult, MangaWithChapter, Viewer,
 	alloc::{String, Vec, format},
-	imports::std::parse_date,
+	imports::std::parse_date_with_options,
 };
 use serde::Deserialize;
 
@@ -11,17 +11,17 @@ pub struct ApiResponse<T> {
 	pub data: T,
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
+#[derive(Deserialize)]
 pub struct SearchData {
 	pub items: Vec<SearchItem>,
-	pub pagination: Pagination,
+	#[serde(default)]
+	pagination: Pagination,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-pub struct Pagination {
-	pub has_next: bool,
+struct Pagination {
+	has_next: bool,
 }
 
 impl SearchData {
@@ -31,6 +31,7 @@ impl SearchData {
 			entries: self
 				.items
 				.into_iter()
+				.filter(SearchItem::is_valid)
 				.map(|item| item.into_manga(base_url))
 				.collect(),
 			has_next_page: self.pagination.has_next,
@@ -38,33 +39,54 @@ impl SearchData {
 	}
 }
 
-// The trending feed shares this shape without genres or chapters
-#[derive(Default, Deserialize)]
-#[serde(default)]
+#[derive(Deserialize)]
+pub struct MangaData {
+	pub title: SearchItem,
+}
+
+#[derive(Deserialize)]
 pub struct SearchItem {
-	pub name: String,
-	pub url: String,
-	pub cover: Option<String>,
-	pub summary: Option<String>,
-	pub status: Option<String>,
-	pub genres: Vec<Entity>,
-	pub latest_chapters: Vec<ChapterItem>,
+	pub id: String,
+	pub slug: String,
+	authors: Option<Vec<Entity>>,
+	artists: Option<Vec<Entity>>,
+	r#type: Option<Entity>,
+	name: String,
+	url: String,
+	cover: Option<String>,
+	summary: Option<String>,
+	status: Option<String>,
+	genres: Option<Vec<Entity>>,
+	#[serde(default)]
+	latest_chapters: Vec<ChapterItem>,
 }
 
 impl SearchItem {
+	pub fn is_valid(&self) -> bool {
+		!self.slug.trim().is_empty() && !self.name.trim().is_empty()
+	}
+
 	pub fn into_manga(self, base_url: &str) -> Manga {
 		Manga {
 			url: Some(format!("{base_url}{}", self.url)),
-			key: self.url,
+			key: format!("/{}", self.slug),
 			title: self.name,
 			cover: self.cover,
 			..Default::default()
 		}
 	}
 
-	// Details list genres in the same order
 	pub fn into_featured(mut self, base_url: &str) -> Manga {
-		let tags: Vec<String> = self.genres.drain(..).map(|genre| genre.name).collect();
+		let mut tags: Vec<String> = self
+			.genres
+			.take()
+			.unwrap_or_default()
+			.into_iter()
+			.map(|genre| genre.name)
+			.filter(|name| !name.trim().is_empty())
+			.collect();
+		tags.sort_unstable();
+		tags.dedup();
 		Manga {
 			description: self.summary.take().filter(|summary| !summary.is_empty()),
 			content_rating: content_rating(&tags),
@@ -74,12 +96,27 @@ impl SearchItem {
 		}
 	}
 
+	pub fn into_details(mut self, base_url: &str, key: String, viewer: Option<Viewer>) -> Manga {
+		Manga {
+			key,
+			authors: names(self.authors.take()),
+			artists: names(self.artists.take()),
+			viewer: viewer.unwrap_or_else(|| {
+				match self.r#type.as_ref().map(|kind| kind.name.as_str()) {
+					Some("manga") => Viewer::RightToLeft,
+					Some("manhwa" | "manhua") => Viewer::Webtoon,
+					_ => Viewer::Unknown,
+				}
+			}),
+			..self.into_featured(base_url)
+		}
+	}
+
 	pub fn into_manga_with_chapter(mut self, base_url: &str) -> Option<MangaWithChapter> {
 		let chapter = self
 			.latest_chapters
 			.drain(..)
-			.next()?
-			.into_chapter(base_url);
+			.find_map(|chapter| chapter.into_chapter(None, &self.slug))?;
 		Some(MangaWithChapter {
 			manga: self.into_manga(base_url),
 			chapter,
@@ -87,108 +124,66 @@ impl SearchItem {
 	}
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
+fn names(list: Option<Vec<Entity>>) -> Option<Vec<String>> {
+	let mut names = Vec::new();
+	for entity in list? {
+		let name = entity.name.trim();
+		if !name.is_empty() && !names.iter().any(|existing| existing == name) {
+			names.push(String::from(name));
+		}
+	}
+	(!names.is_empty()).then_some(names)
+}
+
+#[derive(Deserialize)]
 pub struct ChapterList {
 	pub chapters: Vec<ChapterItem>,
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
+#[derive(Deserialize)]
 pub struct ChapterItem {
-	pub url: String,
-	pub name: String,
-	pub updated_at: Option<String>,
+	slug: String,
+	url: String,
+	name: Option<String>,
+	updated_at: Option<String>,
 }
 
 impl ChapterItem {
-	pub fn into_chapter(self, base_url: &str) -> Chapter {
-		let chapter_number = self
-			.name
-			.split_whitespace()
-			.nth(1)
-			.and_then(|number| number.parse().ok());
-		Chapter {
-			// Extras and prologues have no number, only a name
-			title: chapter_number.is_none().then_some(self.name),
+	pub fn into_chapter(self, base_url: Option<&str>, manga: &str) -> Option<Chapter> {
+		if self.slug.trim().is_empty() {
+			return None;
+		}
+		let name = self.name.unwrap_or_default();
+		let mut words = name.split_whitespace();
+		let prefix = words.next();
+		let chapter_number = words.next().and_then(|number| number.parse::<f32>().ok());
+		let numbered = prefix.is_some_and(|word| word.eq_ignore_ascii_case("chapter"))
+			&& chapter_number.is_some()
+			&& words.all(|word| word.parse::<f32>().ok() == chapter_number);
+		Some(Chapter {
+			title: (!numbered && prefix.is_some()).then_some(name),
 			chapter_number,
-			date_uploaded: self
-				.updated_at
-				.and_then(|date| parse_date(date, "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")),
-			url: Some(format!("{base_url}{}", self.url)),
-			key: self.url,
+			date_uploaded: self.updated_at.and_then(|date| {
+				parse_date_with_options(date, "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "en_US_POSIX", "UTC")
+			}),
+			url: base_url.map(|base| format!("{base}{}", self.url)),
+			key: format!("/{manga}/{}", self.slug),
 			..Default::default()
-		}
+		})
 	}
 }
 
 #[derive(Deserialize)]
-pub struct NextData<T> {
-	pub props: Props<T>,
+struct Entity {
+	name: String,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Props<T> {
-	pub page_props: T,
+pub struct ChapterData {
+	pub chapter: ChapterImages,
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MangaPage {
-	pub initial_manga: MangaDetails,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct MangaDetails {
-	pub id: String,
-	pub name: String,
-	pub summary: Option<String>,
-	pub cover: Option<String>,
-	pub status: Option<String>,
-	pub genres: Option<Vec<Entity>>,
-	pub authors: Option<Vec<Entity>>,
-	pub artists: Option<Vec<Entity>>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct Entity {
-	pub name: String,
-}
-
-impl MangaDetails {
-	pub fn into_manga(self, base_url: &str, key: String) -> Manga {
-		let names = |list: Option<Vec<Entity>>| {
-			list.map(|list| list.into_iter().map(|entity| entity.name).collect())
-		};
-		let tags: Option<Vec<String>> = names(self.genres);
-		Manga {
-			content_rating: content_rating(tags.as_deref().unwrap_or_default()),
-			url: Some(format!("{base_url}{key}")),
-			key,
-			title: self.name,
-			cover: self.cover,
-			description: self.summary,
-			authors: names(self.authors),
-			artists: names(self.artists),
-			tags,
-			status: manga_status(self.status),
-			viewer: Viewer::Webtoon,
-			..Default::default()
-		}
-	}
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ChapterPage {
-	pub initial_chapter: ChapterImages,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
 pub struct ChapterImages {
 	pub images: Vec<String>,
 }

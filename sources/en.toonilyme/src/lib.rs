@@ -1,5 +1,5 @@
 #![no_std]
-use aidoku::{Source, prelude::*};
+use aidoku::{Source, Viewer, prelude::*};
 use mangak::{Impl, MangaK, Params};
 
 const BASE_URL: &str = "https://toontop.io";
@@ -16,6 +16,7 @@ impl Impl for ToonTop {
 		Params {
 			base_url: BASE_URL.into(),
 			api_url: API_URL.into(),
+			viewer_override: Some(Viewer::Webtoon),
 			..Default::default()
 		}
 	}
@@ -91,6 +92,7 @@ mod test {
 			.expect("update failed");
 		assert_eq!(manga.title, "Magic Emperor");
 		assert_eq!(manga.status, MangaStatus::Ongoing);
+		assert_eq!(manga.viewer, Viewer::Webtoon);
 		let chapters = manga.chapters.clone().expect("chapters missing");
 		assert!(chapters.len() > 50);
 		assert!(chapters[0].chapter_number.is_some());
