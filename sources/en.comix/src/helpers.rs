@@ -1,8 +1,13 @@
-use crate::{VERIFY_COOKIE_KEY, models::ComixChapter, settings::get_verify_cookie};
+use crate::{
+	VERIFY_COOKIE_KEY,
+	models::{ChapterDetailsResponse, ChapterResponse, ComixChapter},
+	settings::get_verify_cookie,
+	web::ComixWebView,
+};
 use aidoku::{
-	HashMap, Result,
+	Chapter, HashMap, Page, PageContent, Result,
 	alloc::{
-		format,
+		Vec, format,
 		string::{String, ToString},
 	},
 	imports::net::Request,
@@ -100,4 +105,79 @@ pub fn parse_relative_date_string(string: &str) -> i64 {
 	};
 
 	now - seconds
+}
+
+/// Number of a chapter version. Looked up by its key in the chapter list when the app
+/// only passes the manga and chapter keys.
+pub fn chapter_number(
+	web_view: &mut ComixWebView,
+	api_url: &str,
+	manga_key: &str,
+	chapter: &Chapter,
+) -> Result<Option<f32>> {
+	if chapter.chapter_number.is_some() {
+		return Ok(chapter.chapter_number);
+	}
+	let mut page = 1;
+	loop {
+		let url = format!(
+			"{api_url}/manga/{manga_key}/chapters?limit=100&page={page}&order[number]=desc"
+		);
+		let response = web_view.build_request(&url)?.send()?;
+		let result = web_view
+			.decode_json_owned::<ChapterDetailsResponse>(&response)?
+			.result;
+		if let Some(found) = result
+			.items
+			.iter()
+			.find(|c| c.id.to_string() == chapter.key)
+		{
+			return Ok(Some(found.number));
+		}
+		if result.meta.page >= result.meta.last_page {
+			return Ok(None);
+		}
+		page += 1;
+	}
+}
+
+/// Pages of one chapter version; `None` when this version is broken.
+pub fn fetch_pages(
+	web_view: &mut ComixWebView,
+	api_url: &str,
+	id: &str,
+) -> Result<Option<Vec<Page>>> {
+	let response = web_view
+		.build_request(&format!("{api_url}/chapters/{id}"))?
+		.send()?;
+	// only a missing or empty chapter counts as broken; challenges, rate limits and
+	// decoding errors hit every version alike, so report them instead
+	if response.status_code() == 404 {
+		return Ok(None);
+	}
+	let Some(result) = web_view
+		.decode_json_owned::<ChapterResponse>(&response)?
+		.result
+	else {
+		return Ok(None);
+	};
+
+	let base_url = result.pages.base_url.trim_end_matches('/');
+	let pages: Vec<Page> = result
+		.pages
+		.items
+		.into_iter()
+		.map(|page| {
+			let url = if page.url.starts_with("http") {
+				page.url
+			} else {
+				format!("{base_url}/{}", page.url.trim_start_matches('/'))
+			};
+			Page {
+				content: PageContent::url(url),
+				..Default::default()
+			}
+		})
+		.collect();
+	Ok((!pages.is_empty()).then_some(pages))
 }

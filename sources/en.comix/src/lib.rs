@@ -2,8 +2,7 @@
 use aidoku::{
 	BaseUrlProvider, Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, HashMap, Home,
 	HomeComponent, HomeLayout, HomePartialResult, Link, LinkValue, Listing, ListingProvider, Manga,
-	MangaPageResult, MangaWithChapter, NotificationHandler, Page, PageContent, Result, Source,
-	WebLoginHandler,
+	MangaPageResult, MangaWithChapter, NotificationHandler, Page, Result, Source, WebLoginHandler,
 	alloc::{String, Vec, string::ToString, vec},
 	helpers::uri::{QueryParameters, encode_uri_component},
 	imports::{
@@ -29,77 +28,6 @@ const NSFW_GENRE_IDS: &[&str] = &["87264", "8", "87265", "13", "87266", "87268"]
 
 // other versions tried when a chapter version fails to load
 const MAX_CHAPTER_FALLBACKS: usize = 3;
-
-/// Number of a chapter version. Looked up by its key in the chapter list when the app
-/// only passes the manga and chapter keys.
-fn chapter_number(
-	web_view: &mut ComixWebView,
-	api_url: &str,
-	manga_key: &str,
-	chapter: &Chapter,
-) -> Result<Option<f32>> {
-	if chapter.chapter_number.is_some() {
-		return Ok(chapter.chapter_number);
-	}
-	let mut page = 1;
-	loop {
-		let url = format!(
-			"{api_url}/manga/{manga_key}/chapters?limit=100&page={page}&order[number]=desc"
-		);
-		let response = web_view.build_request(&url)?.send()?;
-		let result = web_view
-			.decode_json_owned::<ChapterDetailsResponse>(&response)?
-			.result;
-		if let Some(found) = result
-			.items
-			.iter()
-			.find(|c| c.id.to_string() == chapter.key)
-		{
-			return Ok(Some(found.number));
-		}
-		if result.meta.page >= result.meta.last_page {
-			return Ok(None);
-		}
-		page += 1;
-	}
-}
-
-/// Pages of one chapter version; `None` when this version is broken.
-fn fetch_pages(web_view: &mut ComixWebView, api_url: &str, id: &str) -> Result<Option<Vec<Page>>> {
-	let response = web_view
-		.build_request(&format!("{api_url}/chapters/{id}"))?
-		.send()?;
-	// only a missing or empty chapter counts as broken; challenges, rate limits and
-	// decoding errors hit every version alike, so report them instead
-	if response.status_code() == 404 {
-		return Ok(None);
-	}
-	let Some(result) = web_view
-		.decode_json_owned::<ChapterResponse>(&response)?
-		.result
-	else {
-		return Ok(None);
-	};
-
-	let base_url = result.pages.base_url.trim_end_matches('/');
-	let pages: Vec<Page> = result
-		.pages
-		.items
-		.into_iter()
-		.map(|page| {
-			let url = if page.url.starts_with("http") {
-				page.url
-			} else {
-				format!("{base_url}/{}", page.url.trim_start_matches('/'))
-			};
-			Page {
-				content: PageContent::url(url),
-				..Default::default()
-			}
-		})
-		.collect();
-	Ok((!pages.is_empty()).then_some(pages))
-}
 
 struct Comix {
 	web_view: RefCell<ComixWebView>,
@@ -343,14 +271,15 @@ impl Source for Comix {
 	fn get_page_list(&self, manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
 		let mut web_view = self.web_view.borrow_mut();
 		let api_url = settings::api_url();
-		if let Some(pages) = fetch_pages(&mut web_view, &api_url, &chapter.key)? {
+		if let Some(pages) = helpers::fetch_pages(&mut web_view, &api_url, &chapter.key)? {
 			return Ok(pages);
 		}
 
 		// this version is broken: try the other groups' versions of the same chapter,
 		// starting with the group that worked last time for this manga
 		let preferred = settings::preferred_group(&manga.key);
-		let Some(number) = chapter_number(&mut web_view, &api_url, &manga.key, &chapter)? else {
+		let Some(number) = helpers::chapter_number(&mut web_view, &api_url, &manga.key, &chapter)?
+		else {
 			bail!("Failed to load chapter")
 		};
 		let url = format!(
@@ -379,7 +308,9 @@ impl Source for Comix {
 		});
 
 		for version in versions.iter().take(MAX_CHAPTER_FALLBACKS) {
-			if let Some(pages) = fetch_pages(&mut web_view, &api_url, &version.id.to_string())? {
+			if let Some(pages) =
+				helpers::fetch_pages(&mut web_view, &api_url, &version.id.to_string())?
+			{
 				if let Some(group) = helpers::group_label(version) {
 					settings::set_preferred_group(&manga.key, group);
 				}
