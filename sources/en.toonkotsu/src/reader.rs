@@ -4,11 +4,15 @@ use crate::{
 };
 use aidoku::{
 	Page, PageContent, Result,
-	alloc::{Vec, format},
-	imports::canvas::{Canvas, ImageRef, Rect},
+	alloc::{String, Vec, format},
+	imports::{
+		canvas::{Canvas, ImageRef, Rect},
+		net::Request,
+	},
 	prelude::*,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 /// The chapter list is where the site states how many pages an upload has.
 pub fn pages(manga_key: &str, chapter_key: &str) -> Result<Vec<Page>> {
@@ -83,4 +87,53 @@ pub fn stitch(data: &[u8]) -> Result<ImageRef> {
 		canvas.draw_image(&image, Rect::new(x, y, width, height));
 	}
 	Ok(canvas.get_image())
+}
+
+/// Whether a page is an SVG document, as a tall one is.
+pub fn is_svg(data: &[u8]) -> bool {
+	let start = data
+		.iter()
+		.position(|byte| !byte.is_ascii_whitespace())
+		.unwrap_or(data.len());
+	data[start..].starts_with(b"<svg") || data[start..].starts_with(b"<?xml")
+}
+
+/// Set once a page could only be had by asking the site directly, as on a network that cannot
+/// reach its CDN; later pages then skip the CDN rather than each failing on it first.
+static DIRECT: AtomicBool = AtomicBool::new(false);
+
+/// A page asked with `r`, which the site answers itself instead of redirecting to its CDN.
+fn direct(url: &str) -> String {
+	if url.contains("r=") {
+		url.into()
+	} else {
+		let separator = if url.contains('?') { '&' } else { '?' };
+		format!("{url}{separator}r=1")
+	}
+}
+
+/// Where a page is asked for: the CDN, unless it has already failed this session.
+pub fn page_url(url: String) -> String {
+	if DIRECT.load(Ordering::Relaxed) {
+		direct(&url)
+	} else {
+		url
+	}
+}
+
+/// A page asked of the site again with `r`, as its reader retries one its CDN failed to send.
+pub fn retry(url: &str) -> Result<ImageRef> {
+	let response = Request::get(direct(url))?
+		.header("Referer", &format!("{BASE_URL}/"))
+		.send()?;
+	if response.status_code() >= 400 {
+		bail!("This page is no longer on Toonkotsu");
+	}
+	DIRECT.store(true, Ordering::Relaxed);
+	let data = response.get_data()?;
+	if is_svg(&data) {
+		stitch(&data)
+	} else {
+		Ok(ImageRef::new(&data))
+	}
 }
