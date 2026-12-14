@@ -112,9 +112,14 @@ fn direct(url: &str) -> String {
 	}
 }
 
-/// Where a page is asked for: the CDN, unless it has already failed this session.
+/// Where an image is asked for: a page skips the CDN once it has failed this session, while
+/// covers and thumbnails keep their own address.
 pub fn page_url(url: String) -> String {
-	if DIRECT.load(Ordering::Relaxed) {
+	if DIRECT.load(Ordering::Relaxed)
+		&& url
+			.strip_prefix(BASE_URL)
+			.is_some_and(|path| path.starts_with("/api/page/"))
+	{
 		direct(&url)
 	} else {
 		url
