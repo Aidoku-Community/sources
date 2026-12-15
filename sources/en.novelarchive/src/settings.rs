@@ -20,3 +20,7 @@ pub fn hide_watermark() -> bool {
 pub fn hide_mtl() -> bool {
 	defaults_get::<bool>("hideMtl").unwrap_or(false)
 }
+
+pub fn hide_secondary_sources() -> bool {
+	defaults_get::<bool>("hideSecondarySources").unwrap_or(false)
+}

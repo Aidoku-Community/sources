@@ -32,6 +32,8 @@ pub struct Novel {
 	#[serde(default)]
 	chapter_names: Vec<String>, // Only the details endpoint fills it.
 	updated_at: Option<String>,
+	#[serde(default)]
+	preferred_source: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -151,6 +153,10 @@ impl Novel {
 
 	pub fn title(&self) -> &str {
 		&self.title
+	}
+
+	pub fn preferred_source(&self) -> Option<&str> {
+		self.preferred_source.as_deref().filter(|s| !s.is_empty())
 	}
 
 	pub fn into_details(self) -> Manga {

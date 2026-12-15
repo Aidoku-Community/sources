@@ -110,8 +110,19 @@ impl Source for NovelArchive {
 		let novel = get::<NovelDetails>(&format!("{API_URL}/{}", manga.key))?.novel;
 		if needs_chapters {
 			let mut chapters = novel.chapters();
-			let mirrors = mirror_chapters(&manga.key);
-			if !mirrors.is_empty() {
+			let preferred = novel
+				.preferred_source()
+				.filter(|_| settings::hide_secondary_sources());
+			let mut mirrors = mirror_chapters(&manga.key, preferred);
+			if let Some(preferred) = preferred {
+				let prefix = format!("{preferred}:");
+				mirrors.retain(|chapter| chapter.key.starts_with(prefix.as_str()));
+				if mirrors.is_empty() {
+					chapters.clear();
+				} else {
+					chapters = mirrors;
+				}
+			} else if !mirrors.is_empty() {
 				for chapter in &mut chapters {
 					chapter.scanlators = Some(vec!["Novel Archive".into()]);
 				}
