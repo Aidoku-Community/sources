@@ -1,0 +1,67 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"canAscend": false,
+		"options": [
+			"Recently Updated",
+			"Most Bookmarked",
+			"Most Viewed",
+			"Longest",
+			"Trending",
+			"Top Rated",
+			"Newest"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "type",
+		"title": "Type",
+		"canExclude": false,
+		"options": [
+			"Manhwa",
+			"Manhua",
+			"Manga",
+			"Webtoon"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "status",
+		"title": "Status",
+		"canExclude": false,
+		"options": [
+			"Ongoing",
+			"Completed",
+			"Hiatus",
+			"Dropped",
+			"Discontinued",
+			"Upcoming"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "origin",
+		"title": "Origin",
+		"canExclude": false,
+		"options": [
+			"Korean",
+			"Japanese",
+			"Chinese",
+			"Other"
+		],
+		"ids": [
+			"KOREAN",
+			"JAPANESE",
+			"CHINESE",
+			"OTHER"
+		]
+	},
+	{
+		"type": "range",
+		"id": "chapters",
+		"title": "Chapters",
+		"min": 1,
+		"hideFromHeader": true
+	}
+]
