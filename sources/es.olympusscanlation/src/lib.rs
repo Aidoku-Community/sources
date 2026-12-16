@@ -12,7 +12,9 @@ use serde::de::DeserializeOwned;
 
 mod helpers;
 mod models;
-use helpers::{detect_base_url, get_json, latest_url, manga_links, parse_manga_id, rankings_url};
+use helpers::{
+	absolute_url, detect_base_url, get_json, latest_url, manga_links, parse_manga_id, rankings_url,
+};
 use models::{
 	ChaptersResponse, DetailsResponse, LatestItemDto, MangaListItemDto, Paginated,
 	SeriesListResponse, SeriesResponse,
@@ -56,7 +58,8 @@ impl Source for OlympusScanlation {
 			return self.search_by_title(query, page);
 		}
 
-		let mut url = format!("{}/api/series?type=comic&page={page}", self.base_url());
+		let base_url = self.base_url();
+		let mut url = format!("{base_url}/api/series?type=comic&page={page}");
 		for filter in filters {
 			match filter {
 				// Estado and Género; their ids in filters.json match the query parameter
@@ -74,7 +77,7 @@ impl Source for OlympusScanlation {
 
 		let series = get_json::<SeriesResponse>(&url)?.data.series;
 		self.remember_slugs(&series.data);
-		Ok(series.into())
+		Ok(series.into_page_result(&base_url))
 	}
 
 	fn get_manga_update(
@@ -90,9 +93,11 @@ impl Source for OlympusScanlation {
 		if needs_details {
 			let details: DetailsResponse =
 				self.series_api(&base_url, id, &mut slug, "?type=comic")?;
-			manga = details
-				.data
-				.into_manga(manga, format!("{base_url}/series/comic-{slug}"));
+			manga = details.data.into_manga(
+				manga,
+				&base_url,
+				format!("{base_url}/series/comic-{slug}"),
+			);
 
 			if needs_chapters {
 				send_partial_result(&manga);
@@ -259,6 +264,7 @@ impl OlympusScanlation {
 			bail!("No se pudo cargar la lista de series");
 		};
 
+		let base_url = self.base_url();
 		let query = query.to_lowercase();
 		let matches: Vec<&MangaListItemDto> = series
 			.iter()
@@ -271,7 +277,7 @@ impl OlympusScanlation {
 				.iter()
 				.skip(start)
 				.take(SEARCH_PAGE_SIZE)
-				.map(|item| item.to_manga())
+				.map(|item| item.to_manga(&base_url))
 				.collect(),
 			has_next_page: start + SEARCH_PAGE_SIZE < matches.len(),
 		})
@@ -288,7 +294,7 @@ impl ListingProvider for OlympusScanlation {
 		};
 		let response = get_json::<Paginated<MangaListItemDto>>(&url)?;
 		self.remember_slugs(&response.data);
-		Ok(response.into())
+		Ok(response.into_page_result(&base_url))
 	}
 }
 
@@ -330,7 +336,7 @@ impl Home for OlympusScanlation {
 			value: HomeComponentValue::MangaList {
 				ranking: true,
 				page_size: Some(5),
-				entries: manga_links(trending.data),
+				entries: manga_links(&base_url, trending.data),
 				listing: None,
 			},
 		}));
@@ -349,7 +355,7 @@ impl Home for OlympusScanlation {
 					manga: Manga {
 						key: item.id.to_string(),
 						title: item.name,
-						cover: item.cover,
+						cover: absolute_url(&base_url, item.cover),
 						..Default::default()
 					},
 				})
@@ -376,7 +382,7 @@ impl Home for OlympusScanlation {
 			title: Some("Populares".into()),
 			subtitle: None,
 			value: HomeComponentValue::Scroller {
-				entries: manga_links(popular.data),
+				entries: manga_links(&base_url, popular.data),
 				listing: Some(Listing {
 					id: "Popular".into(),
 					name: "Populares".into(),

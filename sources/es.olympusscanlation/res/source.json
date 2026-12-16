@@ -2,7 +2,7 @@
 	"info": {
 		"id": "es.olympusscanlation",
 		"name": "Olympus Scanlation",
-		"version": 1,
+		"version": 2,
 		"urls": ["https://olympusxyz.com", "https://olympusbiblioteca.com"],
 		"contentRating": 0,
 		"minAppVersion": "0.8.3",

@@ -5,6 +5,8 @@ use aidoku::{
 };
 use serde::Deserialize;
 
+use crate::helpers::absolute_url;
+
 /// Laravel-style pagination used by `rankings`, `new-chapters` and `series`.
 #[derive(Deserialize)]
 pub struct Paginated<T> {
@@ -13,14 +15,14 @@ pub struct Paginated<T> {
 	pub last_page: i32,
 }
 
-impl From<Paginated<MangaListItemDto>> for MangaPageResult {
-	fn from(page: Paginated<MangaListItemDto>) -> Self {
-		let has_next_page = page.current_page < page.last_page;
-		let entries = page
+impl Paginated<MangaListItemDto> {
+	pub fn into_page_result(self, base_url: &str) -> MangaPageResult {
+		let has_next_page = self.current_page < self.last_page;
+		let entries = self
 			.data
 			.into_iter()
 			.filter(MangaListItemDto::is_comic)
-			.map(Into::into)
+			.map(|item| item.into_manga(base_url))
 			.collect();
 		MangaPageResult {
 			entries,
@@ -47,22 +49,20 @@ impl MangaListItemDto {
 		self.kind.as_deref() == Some("comic")
 	}
 
-	pub fn to_manga(&self) -> Manga {
+	pub fn to_manga(&self, base_url: &str) -> Manga {
 		Manga {
 			key: self.id.to_string(),
 			title: self.name.clone(),
-			cover: self.cover.clone(),
+			cover: absolute_url(base_url, self.cover.clone()),
 			..Default::default()
 		}
 	}
-}
 
-impl From<MangaListItemDto> for Manga {
-	fn from(dto: MangaListItemDto) -> Self {
+	pub fn into_manga(self, base_url: &str) -> Manga {
 		Manga {
-			key: dto.id.to_string(),
-			title: dto.name,
-			cover: dto.cover,
+			key: self.id.to_string(),
+			title: self.name,
+			cover: absolute_url(base_url, self.cover),
 			..Default::default()
 		}
 	}
@@ -110,14 +110,31 @@ pub struct MangaDto {
 	pub slug: String,
 	pub name: String,
 	pub cover: Option<String>,
+	/// The cover in several widths ("/img/120/... 120w, ..., /img/720/... 720w").
+	pub cover_srcset: Option<String>,
 	pub summary: Option<String>,
 	pub status: Option<StatusDto>,
 	pub genres: Option<Vec<GenreDto>>,
 }
 
 impl MangaDto {
+	/// The widest cover in `cover_srcset`, since `cover` is only 240px wide.
+	fn largest_cover(&self) -> Option<String> {
+		self.cover_srcset
+			.as_deref()?
+			.split(',')
+			.filter_map(|entry| {
+				let (url, width) = entry.trim().split_once(' ')?;
+				let width: u32 = width.trim().strip_suffix('w')?.parse().ok()?;
+				Some((width, url))
+			})
+			.max_by_key(|(width, _)| *width)
+			.map(|(_, url)| url.into())
+	}
+
 	/// Fills `manga` with these details. `url` is the series page on the site.
-	pub fn into_manga(self, manga: Manga, url: String) -> Manga {
+	pub fn into_manga(self, manga: Manga, base_url: &str, url: String) -> Manga {
+		let cover = absolute_url(base_url, self.largest_cover().or(self.cover));
 		let status = match self.status.map(|status| status.id) {
 			Some(1) => MangaStatus::Ongoing,
 			Some(3) => MangaStatus::Hiatus,
@@ -146,7 +163,7 @@ impl MangaDto {
 
 		Manga {
 			title: self.name,
-			cover: self.cover,
+			cover,
 			description: self.summary.map(|summary| summary.trim().into()),
 			url: Some(url),
 			tags,
