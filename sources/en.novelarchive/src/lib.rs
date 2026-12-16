@@ -112,11 +112,19 @@ impl Source for NovelArchive {
 			let mut chapters = novel.chapters();
 			let sources = settings::chapter_sources();
 			let preferred = novel.preferred_source();
-			let mirrors = match (sources, preferred) {
+			let hide_mtl = settings::hide_mtl();
+			if hide_mtl {
+				mtl::retain_chapters(&mut chapters);
+			}
+			let mut mirrors = match (sources, preferred) {
 				(settings::ChapterSources::Default, _) => mirror_chapters(&manga.key, None),
+				(settings::ChapterSources::ArchiveOnly, _) => Vec::new(),
 				(_, Some(preferred)) => mirror_chapters(&manga.key, Some(preferred)),
 				(_, None) => Vec::new(),
 			};
+			if hide_mtl {
+				mtl::retain_chapters(&mut mirrors);
+			}
 			for chapter in &mut chapters {
 				chapter.scanlators = Some(vec!["Novel Archive".into()]);
 			}
@@ -138,9 +146,7 @@ impl Source for NovelArchive {
 				settings::ChapterSources::Archive => {
 					chapters = helpers::merge_sources(chapters, mirrors);
 				}
-			}
-			if settings::hide_mtl() {
-				mtl::retain_chapters(&mut chapters);
+				settings::ChapterSources::ArchiveOnly => {}
 			}
 			manga.chapters = Some(chapters);
 		}

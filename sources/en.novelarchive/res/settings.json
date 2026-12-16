@@ -27,12 +27,14 @@
 				"values": [
 					"default",
 					"preferredSource",
-					"archive"
+					"archive",
+					"archiveOnly"
 				],
 				"titles": [
-					"Default",
-					"Preferred Source",
-					"Archive"
+					"All Sources",
+					"Preferred By Site",
+					"Prefer Archive",
+					"Archive Only"
 				],
 				"default": "default",
 				"refreshes": [
