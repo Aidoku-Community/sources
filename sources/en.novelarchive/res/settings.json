@@ -21,11 +21,20 @@
 		"title": "Chapters",
 		"items": [
 			{
-				"type": "switch",
-				"key": "hideSecondarySources",
-				"title": "Hide Secondary Sources",
-				"subtitle": "Show only the source the site prefers when it names one",
-				"default": false,
+				"type": "select",
+				"key": "chapterSources",
+				"title": "Chapter Sources",
+				"values": [
+					"default",
+					"preferredSource",
+					"archive"
+				],
+				"titles": [
+					"Default",
+					"Preferred Source",
+					"Archive"
+				],
+				"default": "default",
 				"refreshes": [
 					"content"
 				]

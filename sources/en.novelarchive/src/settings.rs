@@ -21,6 +21,17 @@ pub fn hide_mtl() -> bool {
 	defaults_get::<bool>("hideMtl").unwrap_or(false)
 }
 
-pub fn hide_secondary_sources() -> bool {
-	defaults_get::<bool>("hideSecondarySources").unwrap_or(false)
+#[derive(Clone, Copy, PartialEq)]
+pub enum ChapterSources {
+	Default,
+	PreferredSource,
+	Archive,
+}
+
+pub fn chapter_sources() -> ChapterSources {
+	match defaults_get::<String>("chapterSources").as_deref() {
+		Some("preferredSource") => ChapterSources::PreferredSource,
+		Some("archive") => ChapterSources::Archive,
+		_ => ChapterSources::Default,
+	}
 }
