@@ -10,12 +10,36 @@ use crate::{USER_AGENT, auth};
 
 const LOGIN_REQUIRED: &[u8] = br#"{"status":"login"}"#;
 
-pub fn format_names(raw: &str) -> Option<String> {
-	if raw.is_empty() {
-		return None;
+pub fn get_blocked_tags() -> Vec<String> {
+	defaults_get::<Vec<String>>("blocked_tags")
+		.unwrap_or_default()
+		.into_iter()
+		.map(|s| s.trim().to_lowercase())
+		.filter(|s| !s.is_empty())
+		.collect()
+}
+
+pub fn is_tag_blocked(token: &str, blocked: &[String]) -> bool {
+	if blocked.is_empty() {
+		return false;
 	}
-	let formatted: String = raw
-		.split(' ')
+	let token = token.trim();
+	if token.is_empty() {
+		return false;
+	}
+	if token.chars().any(char::is_uppercase) {
+		let lower = token.to_lowercase();
+		blocked.contains(&lower)
+	} else {
+		blocked.iter().any(|b| b == token)
+	}
+}
+
+pub fn format_names(raw: &str) -> Vec<String> {
+	if raw.is_empty() {
+		return Vec::new();
+	}
+	raw.split(' ')
 		.filter(|s| !s.is_empty())
 		.map(|segment| {
 			segment
@@ -36,9 +60,7 @@ pub fn format_names(raw: &str) -> Option<String> {
 				.collect::<Vec<String>>()
 				.join("-")
 		})
-		.collect::<Vec<String>>()
-		.join(", ");
-	Some(formatted)
+		.collect()
 }
 
 pub fn split_tags(raw: &str) -> Vec<String> {
@@ -120,7 +142,11 @@ pub fn extract_manga_id(url: &str) -> Option<String> {
 pub fn extract_reader_path(url: &str) -> Option<String> {
 	let marker = "/reader/";
 	let (_, tail) = url.split_once(marker)?;
-	let path = tail.split(['?', '#']).next().filter(|s| !s.is_empty())?;
+	let path = tail
+		.split(['?', '#'])
+		.next()
+		.map(|s| s.trim_end_matches('/'))
+		.filter(|s| !s.is_empty())?;
 	Some(path.into())
 }
 
@@ -154,7 +180,7 @@ pub fn api_post(path: &str, body: &str, adult: &str) -> Result<Request> {
 
 pub fn fetch_json<T: DeserializeOwned>(request: impl Fn() -> Result<Request>) -> Result<T> {
 	let mut data = request()?.data()?;
-	if data == LOGIN_REQUIRED {
+	if data.trim_ascii() == LOGIN_REQUIRED {
 		auth::relogin()?;
 		data = request()?.data()?;
 	}

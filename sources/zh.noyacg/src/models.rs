@@ -1,12 +1,12 @@
 use aidoku::{
-	Chapter, ContentRating, Manga, MangaPageResult, MangaStatus, Viewer,
+	Chapter, ContentRating, Link, Manga, MangaPageResult, MangaStatus, Viewer,
 	alloc::{String, Vec, collections::BTreeMap, string::ToString, vec},
 	prelude::format,
 };
 use serde::Deserialize;
 
 use crate::WEB_URL;
-use crate::helpers::{format_names, get_img_base, parse_chapter_name, split_tags};
+use crate::helpers::{format_names, get_img_base, is_tag_blocked, parse_chapter_name, split_tags};
 
 const PAGE_SIZE: i32 = 20;
 const DELETED_TITLE: &str = "已刪除的内容";
@@ -22,6 +22,11 @@ pub struct SigninRecordResp {
 }
 
 #[derive(Deserialize)]
+pub struct SigninResp {
+	pub status: Option<i32>,
+}
+
+#[derive(Deserialize)]
 pub struct ListingResp {
 	#[serde(alias = "info")]
 	data: Option<Vec<ListingManga>>,
@@ -30,18 +35,18 @@ pub struct ListingResp {
 }
 
 impl ListingResp {
-	pub fn into_page_result(self, page: i32) -> MangaPageResult {
+	pub fn into_page_result(self, page: i32, blocked: &[String]) -> MangaPageResult {
 		let img_base = get_img_base();
-		let entries: Vec<Manga> = self
-			.data
-			.unwrap_or_default()
+		let data = self.data.unwrap_or_default();
+		let has_next_page = !data.is_empty() && page * PAGE_SIZE < self.count.unwrap_or(0);
+		let entries = data
 			.into_iter()
+			.filter(|m| !m.is_blocked(blocked))
 			.map(|m| m.into_basic_manga(&img_base))
 			.collect();
-		// `len` ignores some filters (e.g. `finished=false`), so also stop at an empty page
 		MangaPageResult {
-			has_next_page: !entries.is_empty() && page * PAGE_SIZE < self.count.unwrap_or(0),
 			entries,
+			has_next_page,
 		}
 	}
 }
@@ -80,6 +85,25 @@ impl ListingManga {
 		self.name == DELETED_TITLE
 	}
 
+	pub fn into_home_link(self, img_base: &str) -> Link {
+		let authors = format_names(&self.author);
+		let subtitle = (!authors.is_empty()).then(|| authors.join(", "));
+		let mut link: Link = self.into_basic_manga(img_base).into();
+		link.subtitle = subtitle;
+		link
+	}
+
+	pub fn is_blocked(&self, blocked: &[String]) -> bool {
+		if blocked.is_empty() {
+			return false;
+		}
+		self.ptag
+			.split(' ')
+			.chain(self.otag.split(' '))
+			.chain(self.author.split(' '))
+			.any(|token| is_tag_blocked(token, blocked))
+	}
+
 	pub fn into_basic_manga(self, img_base: &str) -> Manga {
 		let key = self.id.to_string();
 		Manga {
@@ -110,16 +134,17 @@ pub struct SearchResp {
 }
 
 impl SearchResp {
-	pub fn into_page_result(self, page: i32) -> MangaPageResult {
+	pub fn into_page_result(self, page: i32, blocked: &[String]) -> MangaPageResult {
 		let img_base = get_img_base();
+		let data = self.data.unwrap_or_default();
+		let has_next_page = !data.is_empty() && page * PAGE_SIZE < self.count.unwrap_or(0);
 		MangaPageResult {
-			entries: self
-				.data
-				.unwrap_or_default()
+			entries: data
 				.into_iter()
+				.filter(|m| !m.is_blocked(blocked))
 				.map(|m| m.into_basic_manga(&img_base))
 				.collect(),
-			has_next_page: page * PAGE_SIZE < self.count.unwrap_or(0),
+			has_next_page,
 		}
 	}
 }
@@ -132,9 +157,28 @@ struct SearchManga {
 	status: Option<i32>,
 	#[serde(default)]
 	adult: Option<i32>,
+	#[serde(default)]
+	author: Option<String>,
+	#[serde(default)]
+	tags: Option<Vec<String>>,
+	#[serde(default)]
+	otag: Option<Vec<String>>,
 }
 
 impl SearchManga {
+	fn is_blocked(&self, blocked: &[String]) -> bool {
+		if blocked.is_empty() {
+			return false;
+		}
+		self.tags
+			.iter()
+			.flatten()
+			.chain(self.otag.iter().flatten())
+			.map(String::as_str)
+			.chain(self.author.iter().flat_map(|a| a.split(' ')))
+			.any(|token| is_tag_blocked(token, blocked))
+	}
+
 	fn into_basic_manga(self, img_base: &str) -> Manga {
 		let key = self.id.to_string();
 		Manga {
@@ -183,12 +227,13 @@ struct ChapterEntry {
 impl BookDetailResp {
 	pub fn into_manga(self, key: &str) -> Option<Manga> {
 		let m = self.book?.info?;
+		let authors = format_names(&m.author);
 		let tags = m.tags();
 		Some(Manga {
 			key: key.into(),
 			cover: Some(format!("{}/{key}/m1.webp", get_img_base())),
 			url: Some(format!("{WEB_URL}/manga/{key}")),
-			authors: format_names(&m.author).map(|a| vec![a]),
+			authors: (!authors.is_empty()).then_some(authors),
 			description: (!m.description.is_empty()).then_some(m.description),
 			tags: (!tags.is_empty()).then_some(tags),
 			status: manga_status(m.mode, m.status),
@@ -223,8 +268,10 @@ impl BookDetailResp {
 							} else {
 								parse_chapter_name(entry.name)
 							};
+							let key = format!("{manga_key}/{}", entry.id);
 							Chapter {
-								key: format!("{manga_key}/{}", entry.id),
+								url: Some(format!("{WEB_URL}/reader/{key}")),
+								key,
 								title,
 								chapter_number,
 								volume_number,
@@ -239,8 +286,12 @@ impl BookDetailResp {
 		let Some(info) = self.book.as_ref().and_then(|b| b.info.as_ref()) else {
 			return Vec::new();
 		};
+		if info.is_deleted() || info.len <= 0 {
+			return Vec::new();
+		}
 		vec![Chapter {
 			key: manga_key.into(),
+			url: Some(format!("{WEB_URL}/reader/{manga_key}/0")),
 			chapter_number: Some(1.0),
 			date_uploaded: Some(info.time),
 			..Default::default()

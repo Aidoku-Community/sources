@@ -8,7 +8,7 @@ use aidoku::{
 };
 
 use crate::helpers::{api_post, fetch_json, get_adult_mode};
-use crate::models::{LoginResp, SigninRecordResp};
+use crate::models::{LoginResp, SigninRecordResp, SigninResp};
 
 const USERNAME_KEY: &str = "login.username";
 const PASSWORD_KEY: &str = "login.password";
@@ -74,10 +74,10 @@ pub fn try_daily_signin() {
 		defaults_set(LAST_SIGNIN_DAY_KEY, DefaultValue::String(today));
 		return;
 	}
-	let Ok(request) = api_post("/api/v4/signin/sign", "", adult) else {
+	let Ok(resp) = fetch_json::<SigninResp>(|| api_post("/api/v4/signin/sign", "", adult)) else {
 		return;
 	};
-	if request.send().is_ok() {
+	if resp.status == Some(200) {
 		defaults_set(LAST_SIGNIN_DAY_KEY, DefaultValue::String(today));
 	}
 }

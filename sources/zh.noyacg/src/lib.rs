@@ -45,7 +45,7 @@ impl Source for NoyAcg {
 			return do_search(&query, "default", None, None, adult, page);
 		}
 
-		let mut sort = None;
+		let mut sort = "new";
 		let mut finished = None;
 		let mut leaderboard = None;
 		let mut tag = None;
@@ -56,8 +56,17 @@ impl Source for NoyAcg {
 				FilterValue::Text { id, value } if id == "author" && !value.is_empty() => {
 					author = Some(value);
 				}
+				FilterValue::Sort { index, .. } => {
+					sort = match index {
+						0 => "new",
+						1 => "upload",
+						2 => "views",
+						3 => "favorites",
+						4 => "rating",
+						_ => "new",
+					};
+				}
 				FilterValue::Select { id, value } => match id.as_str() {
-					"sort" => sort = Some(value),
 					"leaderboard" if !value.is_empty() => leaderboard = Some(value),
 					"genre" => tag = Some(value),
 					_ => {}
@@ -72,7 +81,6 @@ impl Source for NoyAcg {
 			}
 		}
 		let adult = adult.unwrap_or_else(get_adult_mode);
-		let sort = sort.as_deref().unwrap_or("new");
 		let finished = finished.as_deref();
 
 		if let Some(author) = author {
@@ -236,7 +244,7 @@ fn do_search(
 	}
 	let body = body.to_string();
 	let resp: SearchResp = fetch_json(|| api_post("/api/v4/search/fetch", &body, adult))?;
-	Ok(resp.into_page_result(page))
+	Ok(resp.into_page_result(page, &get_blocked_tags()))
 }
 
 // the official app opens `NID<id>` queries as a book; links to a book work the same way
@@ -267,7 +275,7 @@ fn try_id_lookup(query: &str, adult: &str) -> Result<Option<MangaPageResult>> {
 
 fn fetch_listing(path: &str, body: &str, adult: &str, page: i32) -> Result<MangaPageResult> {
 	let resp: ListingResp = fetch_json(|| api_post(path, body, adult))?;
-	Ok(resp.into_page_result(page))
+	Ok(resp.into_page_result(page, &get_blocked_tags()))
 }
 
 fn fetch_detail(id: &str, adult: &str) -> Result<BookDetailResp> {
