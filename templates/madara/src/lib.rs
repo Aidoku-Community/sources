@@ -16,6 +16,7 @@ mod imp;
 mod markdown;
 mod models;
 pub mod settings;
+pub mod web;
 
 pub use imp::Impl;
 
@@ -33,6 +34,8 @@ pub struct Params {
 	pub source_path: Cow<'static, str>,
 	// if the source uses the new ajax endpoint for chapters instead of admin-ajax.php
 	pub use_new_chapter_endpoint: bool,
+	// query parameter for paginated ajax chapter endpoints (e.g. "mdxr_chapter_page")
+	pub chapter_page_parameter: Cow<'static, str>,
 	// if image urls are stored in a style attribute and used as a background-image
 	pub use_style_images: bool,
 	// if the source uses "madara_load_more" to load manga (has "load more" instead of next/prev pages)
@@ -93,6 +96,7 @@ impl Default for Params {
 			base_url: "".into(),
 			source_path: "manga".into(),
 			use_new_chapter_endpoint: false,
+			chapter_page_parameter: "".into(),
 			use_style_images: false,
 			use_load_more_request: LoadMoreStrategy::AutoDetect,
 			filter_non_manga_items: true,

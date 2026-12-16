@@ -10,7 +10,7 @@ use aidoku::{
 	Chapter, ContentRating, DeepLinkResult, Filter, FilterValue, HomeLayout, Listing, Manga,
 	MangaPageResult, MangaStatus, MultiSelectFilter, Page, PageContent, PageContext, Result,
 	Viewer,
-	alloc::{String, Vec, vec},
+	alloc::{String, Vec, collections::BTreeSet, vec},
 	helpers::string::StripPrefixOrSelf,
 	imports::{
 		html::{Document, Element},
@@ -56,7 +56,7 @@ pub trait Impl {
 
 	fn parse_manga_element(&self, params: &Params, element: Element) -> Option<Manga> {
 		let url_element = element.select_first(&params.search_manga_url_selector)?;
-		let key = url_element
+		let key: String = url_element
 			.attr("abs:href")?
 			.strip_prefix_or_self(&params.base_url)
 			.into();
@@ -67,6 +67,9 @@ pub trait Impl {
 				element.select_first(&params.search_manga_title_selector)?
 			};
 		let title = title_element.own_text()?;
+		if key.trim_matches('/').trim().is_empty() || title.trim().is_empty() {
+			return None;
+		}
 		let cover = element
 			.select_first(&params.search_manga_cover_selector)
 			.and_then(|img| img.img_attr(params.use_style_images));
@@ -94,47 +97,90 @@ pub trait Impl {
 		}
 
 		if needs_chapters {
-			let mut chapter_elements = html
-				.select(&params.chapter_selector)
-				.ok_or(error!("Invalid chapter selector"))?;
-			if chapter_elements.is_empty() {
-				let request = if params.use_new_chapter_endpoint {
-					let url = url.strip_suffix("/").unwrap_or(&url);
-					Request::post(format!("{url}/ajax/chapters"))?
-				} else {
-					let manga_id = html
-						.select_first("div[id^=manga-chapters-holder]")
-						.and_then(|el| el.attr("data-id"))
-						.ok_or_else(|| error!("Missing manga ID"))?;
-					let body = format!("action=manga_get_chapters&manga={manga_id}");
-					Request::post(format!("{}/wp-admin/admin-ajax.php", params.base_url))?
-						.body(body)
-						.header("Content-Type", "application/x-www-form-urlencoded")
-				};
+			let show_locked = settings::show_locked();
+			let mut chapters = Vec::new();
+			if !params.chapter_page_parameter.is_empty() {
 				if needs_details {
 					send_partial_result(&manga);
 				}
-				let request = request
-					.header("Referer", &format!("{}/", params.base_url))
+				let base = url.strip_suffix('/').unwrap_or(&url);
+				let referer = format!("{}/", params.base_url);
+				let mut seen = BTreeSet::new();
+				let mut page = 1usize;
+				loop {
+					let request = Request::post(format!(
+						"{base}/ajax/chapters?{}={page}",
+						params.chapter_page_parameter
+					))?
+					.header("Referer", &referer)
 					.header("X-Requested-With", "XMLHttpRequest");
-				let html = helpers::checked(self.send_request(params, request)?)?.get_html()?;
-				chapter_elements = html
+					let page_html =
+						helpers::checked(self.send_request(params, request)?)?.get_html()?;
+					let before = seen.len();
+					for el in page_html
+						.select(&params.chapter_selector)
+						.ok_or(error!("Invalid chapter selector"))?
+					{
+						if let Some(chapter) = self.parse_chapter_element(params, el)
+							&& seen.insert(chapter.key.clone())
+						{
+							chapters.push(chapter);
+						}
+					}
+					let next = format!("{}={}", params.chapter_page_parameter, page + 1);
+					let has_next = page_html
+						.select("a[href]")
+						.into_iter()
+						.flatten()
+						.filter_map(|a| a.attr("href"))
+						.any(|href| href.split(['?', '&', '#']).skip(1).any(|part| part == next));
+					if page > 1 && seen.len() == before {
+						bail!("No new chapters on page {page}");
+					}
+					if !has_next {
+						break;
+					}
+					page += 1;
+				}
+			} else {
+				let mut chapter_elements = html
 					.select(&params.chapter_selector)
 					.ok_or(error!("Invalid chapter selector"))?;
+				if chapter_elements.is_empty() {
+					let request = if params.use_new_chapter_endpoint {
+						let url = url.strip_suffix("/").unwrap_or(&url);
+						Request::post(format!("{url}/ajax/chapters"))?
+					} else {
+						let manga_id = html
+							.select_first("div[id^=manga-chapters-holder]")
+							.and_then(|el| el.attr("data-id"))
+							.ok_or_else(|| error!("Missing manga ID"))?;
+						let body = format!("action=manga_get_chapters&manga={manga_id}");
+						Request::post(format!("{}/wp-admin/admin-ajax.php", params.base_url))?
+							.body(body)
+							.header("Content-Type", "application/x-www-form-urlencoded")
+					};
+					if needs_details {
+						send_partial_result(&manga);
+					}
+					let request = request
+						.header("Referer", &format!("{}/", params.base_url))
+						.header("X-Requested-With", "XMLHttpRequest");
+					let html = helpers::checked(self.send_request(params, request)?)?.get_html()?;
+					chapter_elements = html
+						.select(&params.chapter_selector)
+						.ok_or(error!("Invalid chapter selector"))?;
+				}
+				chapters.extend(
+					chapter_elements.filter_map(|el| self.parse_chapter_element(params, el)),
+				);
 			}
-			let show_locked = settings::show_locked();
 			let plugin_locked = helpers::plugin_locked_slugs(params, &html);
-			manga.chapters = Some(
-				chapter_elements
-					.filter_map(|el| self.parse_chapter_element(params, el))
-					.map(|mut chapter| {
-						chapter.locked |=
-							plugin_locked.contains(&helpers::chapter_slug(&chapter.key));
-						chapter
-					})
-					.filter(|chapter| show_locked || !chapter.locked)
-					.collect(),
-			);
+			chapters.retain_mut(|chapter| {
+				chapter.locked |= plugin_locked.contains(&helpers::chapter_slug(&chapter.key));
+				show_locked || !chapter.locked
+			});
+			manga.chapters = Some(chapters);
 		}
 
 		Ok(manga)
@@ -201,6 +247,7 @@ pub trait Impl {
 	fn get_manga_status(&self, str: &str) -> MangaStatus {
 		match str {
 			"OnGoing"
+			| "Ongoing"
 			| "Продолжается"
 			| "Updating"
 			| "Em Lançamento"
@@ -259,8 +306,7 @@ pub trait Impl {
 	fn get_manga_viewer(&self, str: &str, default: Viewer) -> Viewer {
 		match str.to_ascii_lowercase().as_str() {
 			"manga" => Viewer::RightToLeft,
-			"manhwa" => Viewer::Webtoon,
-			"manhua" => Viewer::Webtoon,
+			"manhwa" | "manhua" | "webtoon" => Viewer::Webtoon,
 			_ => default,
 		}
 	}
