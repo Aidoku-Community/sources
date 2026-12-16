@@ -60,7 +60,7 @@ impl Decoder {
 		format!("{}{}", first, second)
 	}
 
-	pub fn decode(&self) -> (String, Vec<String>) {
+	pub fn decode(&self) -> (String, Vec<String>, Option<(String, String)>) {
 		let mut c = self.c - 1;
 		let mut d_key: Vec<String> = vec![];
 		let mut d_value: Vec<String> = vec![];
@@ -159,8 +159,35 @@ impl Decoder {
 			}
 		}
 
-		(path, pages)
+		let signature = extract_signature(&json);
+
+		(path, pages, signature)
 	}
+}
+
+fn extract_signature(json: &str) -> Option<(String, String)> {
+	let object = json.split("\"sl\":").nth(1)?;
+	let object = object.trim_start().strip_prefix('{')?;
+	let object = &object[..object.find('}')?];
+
+	let e = object.split("\"e\":").nth(1)?;
+	let e: String = e
+		.trim_start()
+		.chars()
+		.take_while(|c| c.is_ascii_digit())
+		.collect();
+	if e.is_empty() {
+		return None;
+	}
+
+	let m = object.split("\"m\":").nth(1)?;
+	let m = m.trim_start().strip_prefix('"')?;
+	let m = &m[..m.find('"')?];
+	if m.is_empty() {
+		return None;
+	}
+
+	Some((e, String::from(m)))
 }
 
 fn get_script(document: String) -> String {

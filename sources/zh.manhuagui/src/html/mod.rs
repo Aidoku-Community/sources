@@ -364,11 +364,17 @@ pub fn get_page_list(base_url: String) -> Result<Vec<Page>> {
 		.string()?;
 
 	let decoder = Decoder::new(html_content);
-	let (path, pages_str) = decoder.decode();
+	let (path, pages_str, signature) = decoder.decode();
+	let signature_query = signature
+		.map(|(e, m)| format!("?e={e}&m={m}"))
+		.unwrap_or_default();
 
 	for str in pages_str.into_iter() {
 		let encoded_path = encode_uri(&path);
-		let url = format!("https://i.hamreus.com{}{}", encoded_path, str);
+		let url = format!(
+			"https://i.hamreus.com{}{}{}",
+			encoded_path, str, signature_query
+		);
 		pages.push(Page {
 			content: PageContent::Url(url, None),
 			..Default::default()
