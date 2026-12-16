@@ -199,14 +199,18 @@ fn leading_chapter_number(name: &str) -> Option<(f32, &str)> {
 }
 
 pub fn merge_sources(mut priority: Vec<Chapter>, mut other: Vec<Chapter>) -> Vec<Chapter> {
-	let taken: Vec<f32> = priority
+	let mut seen: Vec<f32> = priority
 		.iter()
 		.filter_map(|chapter| chapter.chapter_number)
 		.collect();
 	other.retain(|chapter| {
-		chapter
-			.chapter_number
-			.is_none_or(|number| !taken.iter().any(|seen| seen == &number))
+		chapter.chapter_number.is_none_or(|number| {
+			if seen.contains(&number) {
+				return false;
+			}
+			seen.push(number);
+			true
+		})
 	});
 	priority.append(&mut other);
 	priority.sort_by(|a, b| {
