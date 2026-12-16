@@ -1,0 +1,13 @@
+{
+	"info": {
+		"id": "en.madaradex",
+		"name": "MadaraDex",
+		"version": 1,
+		"url": "https://madaradex.org",
+		"contentRating": 2,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.4"
+	}
+}
