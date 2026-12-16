@@ -1,6 +1,6 @@
 use crate::{
 	API_URL, BASE_URL, PAGE_SIZE,
-	models::{ErrorResponse, Genre, GenreList, MirrorChapterList, MirrorList, NovelList},
+	models::{ErrorResponse, Genre, GenreList, Mirror, MirrorChapterList, MirrorList, NovelList},
 	settings,
 };
 use aidoku::{
@@ -198,8 +198,26 @@ fn leading_chapter_number(name: &str) -> Option<(f32, &str)> {
 	Some((number, title.trim_end()))
 }
 
+pub fn merge_sources(mut priority: Vec<Chapter>, mut other: Vec<Chapter>) -> Vec<Chapter> {
+	let seen: Vec<f32> = priority
+		.iter()
+		.filter_map(|chapter| chapter.chapter_number)
+		.collect();
+	other.retain(|chapter| {
+		chapter
+			.chapter_number
+			.is_none_or(|number| !seen.contains(&number))
+	});
+	priority.append(&mut other);
+	priority.sort_by(|a, b| {
+		let number = |chapter: &Chapter| chapter.chapter_number.unwrap_or_default();
+		number(b).total_cmp(&number(a))
+	});
+	priority
+}
+
 // Mirrors are extra: when their list is slow or fails, the site's own chapters still load.
-pub fn mirror_chapters(id: &str) -> Vec<Chapter> {
+pub fn mirror_chapters(id: &str, only: Option<&str>) -> Vec<Chapter> {
 	let chapters = || -> Result<Vec<Chapter>> {
 		// The list can hang for half a minute before a 504.
 		let list: MirrorList = parse(
@@ -207,15 +225,19 @@ pub fn mirror_chapters(id: &str) -> Vec<Chapter> {
 				.timeout(8.0)
 				.send()?,
 		)?;
+		let sources: Vec<Mirror> = list
+			.sources
+			.into_iter()
+			.filter(|mirror| only.is_none_or(|only| mirror.id == only))
+			.collect();
 		let mut requests = Vec::new();
-		for mirror in &list.sources {
+		for mirror in &sources {
 			requests.push(request(format!(
 				"{API_URL}/{id}/sources/{}/chapters",
 				mirror.id
 			))?);
 		}
-		Ok(list
-			.sources
+		Ok(sources
 			.iter()
 			.zip(Request::send_all(requests))
 			.filter_map(|(mirror, response)| {

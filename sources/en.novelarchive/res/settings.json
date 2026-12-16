@@ -18,6 +18,33 @@
 	},
 	{
 		"type": "group",
+		"title": "Chapters",
+		"items": [
+			{
+				"type": "select",
+				"key": "chapterSources",
+				"title": "Chapter Sources",
+				"values": [
+					"default",
+					"preferredSource",
+					"archive",
+					"archiveOnly"
+				],
+				"titles": [
+					"All Sources",
+					"Preferred By Site",
+					"Prefer Archive",
+					"Archive Only"
+				],
+				"default": "default",
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	},
+	{
+		"type": "group",
 		"title": "Experimental",
 		"items": [
 			{
