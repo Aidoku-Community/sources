@@ -1,0 +1,13 @@
+{
+	"info": {
+		"id": "es.marmota",
+		"name": "Marmota Comics",
+		"version": 1,
+		"url": "https://marmota.me",
+		"contentRating": 1,
+		"languages": [
+			"es"
+		],
+		"minAppVersion": "0.8.3"
+	}
+}
