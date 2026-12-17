@@ -1,0 +1,23 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"title": "Ordenar por",
+		"canAscend": false,
+		"options": ["Actualizados", "Nuevos", "Populares", "A-Z"]
+	},
+	{
+		"type": "select",
+		"id": "type",
+		"title": "Tipo",
+		"options": ["Todos", "+15", "+18", "BL", "Shojo", "Manga", "Comic", "Novelas"],
+		"ids": ["", "2", "1", "6", "11", "mangas", "8", "7"]
+	},
+	{
+		"type": "select",
+		"id": "status",
+		"title": "Estado",
+		"options": ["Todos", "En Curso", "Completa"],
+		"ids": ["", "1", "2"]
+	}
+]

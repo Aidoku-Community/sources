@@ -1,0 +1,23 @@
+{
+	"info": {
+		"id": "es.submanhwa",
+		"name": "SubManhwa",
+		"version": 1,
+		"url": "https://submanhwa.com",
+		"contentRating": 2,
+		"minAppVersion": "0.8.3",
+		"languages": [
+			"es"
+		]
+	},
+	"listings": [
+		{
+			"id": "Popular",
+			"name": "Populares"
+		},
+		{
+			"id": "Latest",
+			"name": "Recientes"
+		}
+	]
+}
