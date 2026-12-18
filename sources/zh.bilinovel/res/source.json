@@ -2,7 +2,7 @@
 	"info": {
 		"id": "zh.bilinovel",
 		"name": "哔哩轻小说",
-		"version": 2,
+		"version": 3,
 		"url": "https://www.bilinovel.com",
 		"contentRating": 1,
 		"languages": ["zh"],
