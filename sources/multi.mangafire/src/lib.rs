@@ -237,14 +237,26 @@ impl DeepLinkHandler for MangaFire {
 
 		if let Some(path) = path.strip_prefix(TITLE_PATH) {
 			// ex: https://mangafire.to/title/dkw-one-piece -> dkw
-			// ex: https://mangafire.to/title/pm666-haimiya-senpai-is-scary-but-cute/7511141-chapter-34-en -> pm666
+			// ex: https://mangafire.to/title/pm666-haimiya-senpai-wa-kowakute-kawaii/chapter/o9r601 -> pm666, o9r601
 			let key = path
 				.split(['-', '/'])
 				.next()
 				.filter(|hid| !hid.is_empty())
 				.map(String::from)
 				.ok_or(error!("Missing manga hid"))?;
-			Ok(Some(DeepLinkResult::Manga { key }))
+			if let Some((_, chapter)) = path.split_once("/chapter/")
+				&& let Some(chapter) = chapter
+					.split(['/', '?', '#'])
+					.next()
+					.filter(|id| !id.is_empty())
+			{
+				Ok(Some(DeepLinkResult::Chapter {
+					manga_key: key,
+					key: chapter.into(),
+				}))
+			} else {
+				Ok(Some(DeepLinkResult::Manga { key }))
+			}
 		} else {
 			Ok(None)
 		}
@@ -252,3 +264,35 @@ impl DeepLinkHandler for MangaFire {
 }
 
 register_source!(MangaFire, Home, ImageRequestProvider, DeepLinkHandler);
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use aidoku_test::aidoku_test;
+
+	#[aidoku_test]
+	fn deep_links() {
+		let link = |url: &str| MangaFire.handle_deep_link(url.into()).unwrap();
+		assert_eq!(
+			link("https://mangafire.to/title/dkw-one-piece"),
+			Some(DeepLinkResult::Manga { key: "dkw".into() })
+		);
+		assert_eq!(
+			link(
+				"https://mangafire.to/title/pm666-haimiya-senpai-wa-kowakute-kawaii/chapter/o9r601?page=2"
+			),
+			Some(DeepLinkResult::Chapter {
+				manga_key: "pm666".into(),
+				key: "o9r601".into()
+			})
+		);
+		assert_eq!(
+			link(
+				"https://mangafire.to/title/pm666-haimiya-senpai-is-scary-but-cute/7511141-chapter-34-en"
+			),
+			Some(DeepLinkResult::Manga {
+				key: "pm666".into()
+			})
+		);
+	}
+}
