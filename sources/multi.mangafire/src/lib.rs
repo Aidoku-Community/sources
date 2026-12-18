@@ -63,10 +63,12 @@ impl Source for MangaFire {
 						5 => ("order[year]", "desc"),
 						6 => ("order[year]", "asc"),
 						7 => ("order[score]", "desc"),
-						8 => ("order[views_7d]", "desc"),
-						9 => ("order[views_30d]", "desc"),
-						10 => ("order[views_total]", "desc"),
-						11 => ("order[follows_total]", "desc"),
+						8 => ("order[rank]", "asc"),
+						9 => ("order[trending]", "desc"),
+						10 => ("order[views_7d]", "desc"),
+						11 => ("order[views_30d]", "desc"),
+						12 => ("order[views_total]", "desc"),
+						13 => ("order[follows_total]", "desc"),
 						_ => bail!("Invalid sort filter index"),
 					};
 					qs.push((key.into(), value.into()));
