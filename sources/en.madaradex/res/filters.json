@@ -1,0 +1,221 @@
+[
+	{
+		"type": "sort",
+		"id": "order",
+		"title": "Sort by",
+		"canAscend": false,
+		"options": [
+			"Latest update",
+			"Newest titles",
+			"Oldest titles",
+			"Popular today",
+			"Popular this week",
+			"Popular this month",
+			"Most viewed",
+			"Highest rated",
+			"Title A to Z",
+			"Title Z to A"
+		]
+	},
+	{
+		"type": "select",
+		"id": "type",
+		"title": "Type",
+		"options": [
+			"All types",
+			"Manga",
+			"Manhwa",
+			"Manhua",
+			"Webtoon",
+			"Other"
+		],
+		"ids": [
+			"",
+			"Manga",
+			"Manhwa",
+			"Manhua",
+			"Webtoon",
+			"Other"
+		]
+	},
+	{
+		"type": "select",
+		"id": "status",
+		"title": "Status",
+		"options": [
+			"Any status",
+			"Ongoing",
+			"Completed",
+			"On hold",
+			"Cancelled"
+		],
+		"ids": [
+			"",
+			"on-going",
+			"end",
+			"on-hold",
+			"canceled"
+		]
+	},
+	{
+		"type": "select",
+		"id": "nsfw",
+		"title": "Adult content",
+		"options": [
+			"Any",
+			"Exclude NSFW",
+			"Only NSFW",
+			"Uncensored"
+		],
+		"ids": [
+			"",
+			"exclude",
+			"only",
+			"uncensored"
+		]
+	},
+	{
+		"type": "text",
+		"id": "author_q",
+		"title": "Author",
+		"placeholder": "Search authors",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "artist_q",
+		"title": "Artist",
+		"placeholder": "Search artists",
+		"hideFromHeader": true
+	},
+	{
+		"type": "select",
+		"id": "format",
+		"title": "Format",
+		"hideFromHeader": true,
+		"options": [
+			"Any format",
+			"Images",
+			"Text / novel"
+		],
+		"ids": [
+			"",
+			"manga",
+			"text"
+		]
+	},
+	{
+		"type": "select",
+		"id": "min_rating",
+		"title": "Minimum rating",
+		"hideFromHeader": true,
+		"options": [
+			"Any rating",
+			"3+ / 5",
+			"4+ / 5",
+			"4.5+ / 5"
+		],
+		"ids": [
+			"",
+			"3",
+			"4",
+			"4.5"
+		]
+	},
+	{
+		"type": "range",
+		"id": "year",
+		"title": "Year",
+		"min": 1900,
+		"hideFromHeader": true
+	},
+	{
+		"type": "range",
+		"id": "views",
+		"title": "Views",
+		"min": 0,
+		"hideFromHeader": true
+	},
+	{
+		"type": "range",
+		"id": "chapters",
+		"title": "Chapters",
+		"min": 0,
+		"hideFromHeader": true
+	},
+	{
+		"type": "select",
+		"id": "match",
+		"title": "Genre match",
+		"hideFromHeader": true,
+		"options": [
+			"All selected",
+			"Any selected"
+		],
+		"ids": [
+			"all",
+			"any"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "genre",
+		"title": "Genres",
+		"isGenre": true,
+		"canExclude": true,
+		"options": [
+			"Action",
+			"Adventure",
+			"Comedy",
+			"Drama",
+			"Ecchi",
+			"Fantasy",
+			"Harem",
+			"Historical",
+			"Horror",
+			"Isekai",
+			"Martial Arts",
+			"Mature",
+			"Military",
+			"Mystery",
+			"Office",
+			"Psychological",
+			"Romance",
+			"School Life",
+			"Sci-Fi",
+			"Slice of Life",
+			"Sports",
+			"Supernatural",
+			"Thriller",
+			"Tragedy",
+			"Yuri"
+		],
+		"ids": [
+			"9",
+			"34",
+			"8",
+			"11",
+			"211",
+			"20",
+			"16",
+			"172",
+			"137",
+			"39",
+			"149",
+			"12",
+			"362",
+			"25",
+			"17",
+			"144",
+			"13",
+			"31",
+			"91",
+			"28",
+			"100",
+			"145",
+			"121",
+			"259",
+			"318"
+		]
+	}
+]

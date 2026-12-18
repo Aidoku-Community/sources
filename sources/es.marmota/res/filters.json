@@ -1,0 +1,150 @@
+[
+	{
+		"type": "sort",
+		"id": "m_orderby",
+		"title": "Ordenar por",
+		"canAscend": false,
+		"options": [
+			"Relevancia",
+			"Reciente",
+			"A-Z",
+			"Valoración",
+			"Tendencia",
+			"Más vistos",
+			"Nuevos"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "status[]",
+		"title": "Status",
+		"canExclude": false,
+		"options": [
+			"OnGoing",
+			"Completed",
+			"Canceled",
+			"On Hold",
+			"Upcoming"
+		],
+		"ids": [
+			"on-going",
+			"end",
+			"canceled",
+			"on-hold",
+			"upcoming"
+		]
+	},
+	{
+		"type": "select",
+		"id": "adult",
+		"title": "Adult content",
+		"options": [
+			"Default",
+			"All",
+			"None adult content",
+			"Solo Contenido Adulto"
+		],
+		"ids": [
+			"",
+			"all",
+			"0",
+			"1"
+		]
+	},
+	{
+		"type": "select",
+		"id": "op",
+		"title": "Genres condition",
+		"hideFromHeader": true,
+		"options": [
+			"OR (having one of selected genres)",
+			"AND (having all selected genres)"
+		],
+		"ids": [
+			"",
+			"1"
+		]
+	},
+	{
+		"type": "text",
+		"id": "author",
+		"title": "Author",
+		"placeholder": "Author",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "artist",
+		"title": "Artist",
+		"placeholder": "Artist",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "release",
+		"title": "Release Year",
+		"placeholder": "Year",
+		"hideFromHeader": true
+	},
+	{
+		"type": "multi-select",
+		"id": "genre[]",
+		"title": "Genres",
+		"isGenre": true,
+		"canExclude": false,
+		"options": [
+			"20th Century Studios",
+			"AfterShock",
+			"Archie Comics",
+			"Black Label",
+			"Boom Studios",
+			"Crossovers",
+			"Dark Horse",
+			"DC Comics",
+			"DC Horror",
+			"Dynamite",
+			"Editorial Awa",
+			"Europeo",
+			"Eventos DC",
+			"Eventos Marvel",
+			"IDW",
+			"Image Comics",
+			"Indies",
+			"Mad Cave",
+			"Manga",
+			"Marvel Comics",
+			"Oni Press",
+			"Rebellion Developments",
+			"Vertigo",
+			"Virus",
+			"Zenescope"
+		],
+		"ids": [
+			"20th-century-studios",
+			"aftershock",
+			"archie-comics",
+			"black-label",
+			"boom-studios",
+			"crossovers",
+			"dark-horse",
+			"dc-comics",
+			"dc-horror",
+			"dynamite",
+			"editorial-awa",
+			"europeo",
+			"eventos-dc",
+			"eventos-marvel",
+			"idw",
+			"image-comics",
+			"indies",
+			"mad-cave",
+			"manga",
+			"marvel-comics",
+			"oni-press",
+			"rebellion-developments",
+			"vertigo",
+			"virus",
+			"zenescope"
+		]
+	}
+]
