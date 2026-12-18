@@ -2,6 +2,7 @@ use crate::{
 	MangaFire,
 	helpers::api_get_all,
 	models::{ApiManga, ApiResponse},
+	settings,
 };
 use aidoku::{
 	Chapter, Home, HomeComponent, HomeLayout, HomePartialResult, Manga, MangaWithChapter, Result,
@@ -26,6 +27,16 @@ impl Home for MangaFire {
 			],
 		}));
 
+		let mut latest_params = vec![
+			("order[chapter_updated_at]".into(), "desc".into()),
+			("hot".into(), "1".into()),
+			("page".into(), "1".into()),
+			("limit".into(), "30".into()),
+		];
+		for lang in settings::get_languages()? {
+			latest_params.push(("languages[]".into(), lang.into()));
+		}
+
 		let [trending, latest] = api_get_all::<ApiResponse<ApiManga>, _>([
 			(
 				"/titles/top",
@@ -35,15 +46,7 @@ impl Home for MangaFire {
 					("limit".into(), "30".into()),
 				],
 			),
-			(
-				"/titles",
-				&[
-					("order[chapter_updated_at]".into(), "desc".into()),
-					("hot".into(), "1".into()),
-					("page".into(), "1".into()),
-					("limit".into(), "30".into()),
-				],
-			),
+			("/titles", &latest_params),
 		])?;
 
 		let components = vec![
