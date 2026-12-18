@@ -151,22 +151,12 @@ impl Source for MangaFire {
 				Some("discontinued") => MangaStatus::Cancelled,
 				_ => MangaStatus::Unknown,
 			};
-			manga.content_rating = manga
-				.tags
-				.as_ref()
-				.map(|tags| {
-					if tags
-						.iter()
-						.any(|tag| matches!(tag.as_str(), "Adult" | "Mature" | "Smut"))
-					{
-						ContentRating::NSFW
-					} else if tags.iter().any(|tag| tag == "Ecchi") {
-						ContentRating::Suggestive
-					} else {
-						ContentRating::Unknown
-					}
-				})
-				.unwrap_or_default();
+			manga.content_rating = match details.content_rating.as_deref() {
+				Some("safe") => ContentRating::Safe,
+				Some("suggestive") => ContentRating::Suggestive,
+				Some("erotica" | "pornographic") => ContentRating::NSFW,
+				_ => ContentRating::Unknown,
+			};
 			manga.viewer = match details.manga_type.as_deref() {
 				Some("manhua" | "manhwa") => Viewer::Webtoon,
 				_ => Viewer::RightToLeft,

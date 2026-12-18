@@ -58,6 +58,7 @@ pub struct ApiMangaDetails {
 	#[serde(rename = "type")]
 	pub manga_type: Option<String>,
 	pub status: Option<String>,
+	pub content_rating: Option<String>,
 	pub poster: Option<ApiPoster>,
 	pub synopsis_html: Option<String>,
 	pub authors: Option<Vec<ApiEntity>>,
