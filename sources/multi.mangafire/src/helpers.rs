@@ -11,71 +11,54 @@ use aidoku::{
 		vec::Vec,
 	},
 	helpers::uri::encode_uri_component,
-	imports::net::Request,
+	imports::{
+		net::{Request, Response},
+		std::current_date,
+	},
 	prelude::*,
 };
+use serde::de::DeserializeOwned;
 
-pub fn api_request<'a>(path: &str, params: &mut [(Cow<'a, str>, Cow<'a, str>)]) -> Result<Request> {
-	params.sort_by(|left, right| left.0.cmp(&right.0));
-
-	let mut canonical = String::from(path);
-
-	if !params.is_empty() {
-		canonical.push('?');
-
-		let mut last_key = "";
-		let mut index = 0;
-
-		for (position, (key, value)) in params.iter().enumerate() {
-			if position != 0 {
-				canonical.push('&');
-			}
-
-			if let Some(base) = key.strip_suffix("[]") {
-				if last_key != *key {
-					index = 0;
-				}
-				last_key = key;
-
-				canonical.push_str(base);
-				canonical.push('[');
-				canonical.push_str(&index.to_string());
-				canonical.push(']');
-				index += 1;
-			} else {
-				canonical.push_str(key);
-			}
-
-			canonical.push('=');
-			canonical.push_str(value);
-		}
-	}
-
-	let mut url = format!("{BASE_URL}/api{path}?");
+pub fn api_request<'a>(path: &str, params: &[(Cow<'a, str>, Cow<'a, str>)]) -> Result<Request> {
+	let mut target = format!("/api/v2{path}");
 	for (position, (key, value)) in params.iter().enumerate() {
-		if position != 0 {
-			url.push('&');
-		}
-
-		url.push_str(&encode_uri_component(key.as_ref()));
-		url.push('=');
-		url.push_str(&encode_uri_component(value.as_ref()));
+		target.push(if position == 0 { '?' } else { '&' });
+		target.push_str(&encode_uri_component(key.as_ref()));
+		target.push('=');
+		target.push_str(&encode_uri_component(value.as_ref()));
 	}
-	if !params.is_empty() {
-		url.push('&');
-	}
-	url.push_str("vrf=");
-	url.push_str(&vrf::sign(&canonical));
+	let vrf = vrf::sign(&target, current_date());
+	target.push(if params.is_empty() { '?' } else { '&' });
+	target.push_str("vrf=");
+	target.push_str(&vrf);
 
-	Ok(Request::get(url)?)
+	Ok(Request::get(format!("{BASE_URL}{target}"))?
+		.header("Accept", "application/json")
+		.header("Referer", &format!("{BASE_URL}/")))
+}
+
+pub fn parse_response<T: DeserializeOwned>(response: Response) -> Result<T> {
+	let status = response.status_code();
+	if !(200..300).contains(&status) {
+		bail!("MangaFire returned HTTP {status}");
+	}
+	let data = response.get_data()?;
+	if response.get_header("X-Enc").as_deref() == Some("1") {
+		Ok(serde_json::from_slice(&vrf::decrypt(&data)?)?)
+	} else {
+		Ok(serde_json::from_slice(&data)?)
+	}
+}
+
+pub fn api_get<T: DeserializeOwned>(
+	path: &str,
+	params: &[(Cow<'_, str>, Cow<'_, str>)],
+) -> Result<T> {
+	parse_response(api_request(path, params)?.send()?)
 }
 
 pub fn find_tag_id(keyword: &str, tag_type: &str) -> Result<Option<String>> {
-	let response = api_request("/tags", &mut [("keyword".into(), keyword.into())])?
-		.header("Accept", "application/json")
-		.header("Referer", &format!("{BASE_URL}/browse"))
-		.send()?
-		.get_json::<ApiTagsResponse>()?;
+	let response = api_get::<ApiTagsResponse>("/tags", &[("keyword".into(), keyword.into())])?;
 
 	Ok(response
 		.data
@@ -86,7 +69,7 @@ pub fn find_tag_id(keyword: &str, tag_type: &str) -> Result<Option<String>> {
 }
 
 pub fn entity_titles(entities: Vec<ApiEntity>) -> Vec<String> {
-	entities.into_iter().map(|entity| entity.title).collect()
+	entities.into_iter().map(|entity| entity.name).collect()
 }
 
 pub fn api_tags(genres: Option<Vec<ApiEntity>>, themes: Option<Vec<ApiEntity>>) -> Vec<String> {
