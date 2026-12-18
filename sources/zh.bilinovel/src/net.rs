@@ -10,6 +10,12 @@ use core::fmt::{Display, Formatter, Result as FmtResult};
 use regex::Regex;
 use spin::Lazy;
 
+/// The site answers non-browser User-Agents (including URLSession's default
+/// `CFNetwork` UA) with an HTTP 200 compatibility notice in place of the
+/// chapter text. Send a browser UA explicitly instead of relying on the host
+/// to supply one.
+const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15";
+
 // Compiled once instead of per search request (see
 // Aidoku-Community/sources#829).
 static COOKIE_RE: Lazy<Regex> = Lazy::new(|| {
@@ -77,6 +83,7 @@ impl Url {
 	pub fn request(&self) -> Result<Request> {
 		let url = self.to_string();
 		let mut request = Request::get(url)?
+			.header("User-Agent", USER_AGENT)
 			.header("Origin", BASE_URL)
 			.header("Accept-Language", "zh-CN,zh;q=0.9")
 			.header("Cookie", "night=1");
