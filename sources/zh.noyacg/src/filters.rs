@@ -37,7 +37,7 @@ pub fn build_tag_filter(adult_mode: &str) -> Filter {
 		id: "tag".into(),
 		title: Some("標籤".into()),
 		is_genre: true,
-		can_exclude: false,
+		uses_tag_style: true,
 		options: options.into_iter().map(|s| s.into()).collect(),
 		ids: Some(ids.into_iter().map(|s| s.into()).collect()),
 		..Default::default()
