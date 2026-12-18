@@ -2,6 +2,7 @@ use crate::{
 	MangaFire,
 	helpers::{api_request, parse_response},
 	models::{ApiManga, ApiResponse},
+	settings,
 };
 use aidoku::{
 	Chapter, Home, HomeComponent, HomeLayout, HomePartialResult, Manga, MangaWithChapter, Result,
@@ -30,6 +31,16 @@ impl Home for MangaFire {
 			],
 		}));
 
+		let mut latest_params = vec![
+			("order[chapter_updated_at]".into(), "desc".into()),
+			("hot".into(), "1".into()),
+			("page".into(), "1".into()),
+			("limit".into(), "30".into()),
+		];
+		for lang in settings::get_languages()? {
+			latest_params.push(("languages[]".into(), lang.into()));
+		}
+
 		let responses: [core::result::Result<Response, RequestError>; 2] = Request::send_all([
 			api_request(
 				"/titles/top",
@@ -39,15 +50,7 @@ impl Home for MangaFire {
 					("limit".into(), "30".into()),
 				],
 			)?,
-			api_request(
-				"/titles",
-				&[
-					("order[chapter_updated_at]".into(), "desc".into()),
-					("hot".into(), "1".into()),
-					("page".into(), "1".into()),
-					("limit".into(), "30".into()),
-				],
-			)?,
+			api_request("/titles", &latest_params)?,
 		])
 		.try_into()
 		.expect("requests vec length should be 2");
