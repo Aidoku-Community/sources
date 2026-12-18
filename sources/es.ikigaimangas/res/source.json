@@ -1,0 +1,29 @@
+{
+	"info": {
+		"id": "es.ikigaimangas",
+		"name": "Ikigai Mangas",
+		"version": 1,
+		"urls": [
+			"https://visualikigai.cmpunjabrashancard.pk",
+			"https://lectorikigai.aplikando.com",
+			"https://visualikigai.com",
+			"https://ikigaimangas.com"
+		],
+		"contentRating": 2,
+		"minAppVersion": "0.8.3",
+		"languages": ["es"]
+	},
+	"listings": [
+		{
+			"id": "Popular",
+			"name": "Clasificación"
+		},
+		{
+			"id": "Latest",
+			"name": "Nuevos Capítulos"
+		}
+	],
+	"config": {
+		"hidesFiltersWhileSearching": true
+	}
+}
