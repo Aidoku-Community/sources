@@ -65,10 +65,6 @@ impl Source for SubManhwa {
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
-		if !needs_details && !needs_chapters {
-			return Ok(manga);
-		}
-
 		let html = fetch_html(&manga_url(&manga.key))?;
 
 		if needs_details {

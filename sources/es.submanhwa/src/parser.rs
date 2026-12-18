@@ -1,14 +1,35 @@
 use aidoku::{
+	Chapter, ContentRating, Manga, MangaPageResult, MangaStatus, Viewer,
 	alloc::{String, Vec},
 	imports::{
 		html::{Document, Element},
 		std::parse_date_with_options,
 	},
 	prelude::*,
-	Chapter, ContentRating, Manga, MangaPageResult, MangaStatus, Viewer,
 };
 
 use crate::helpers::{chapter_key, chapter_url, manga_key, manga_url};
+
+const NSFW_TAGS: &[&str] = &[
+	"ecchi",
+	"+18",
+	"smut",
+	"fetiches",
+	"yaoi",
+	"milf",
+	"milfs",
+	"mujer madura",
+	"gore",
+	"erótico",
+	"dominación",
+	"mujer casada",
+	"ntr",
+	"netori",
+	"infidelidad",
+	"maduras",
+	"orgias",
+	"bdsm",
+];
 
 pub fn has_next_page(html: &Document) -> bool {
 	html.select_first(".lib-pages a[aria-label=Siguiente]")
@@ -100,8 +121,16 @@ pub fn parse_manga_details(html: &Document, manga: &mut Manga) {
 		.unwrap_or_default();
 
 	manga.viewer = Viewer::Webtoon; // Most series are in webtoon mode
-	manga.content_rating = if tags.iter().any(|t| t.eq_ignore_ascii_case("ecchi")) {
-		ContentRating::Suggestive
+	manga.content_rating = if info
+		.as_ref()
+		.and_then(|el| el.select_first("span.sr-18, span.type:contains(cómics 3d)"))
+		.is_some()
+		|| tags.iter().any(|tag| {
+			NSFW_TAGS
+				.iter()
+				.any(|nsfw_tag| tag.trim().eq_ignore_ascii_case(nsfw_tag))
+		}) {
+		ContentRating::NSFW
 	} else {
 		ContentRating::Safe
 	};
