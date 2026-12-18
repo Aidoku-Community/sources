@@ -1,0 +1,194 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"options": [
+			"Last Updated",
+			"Most Popular",
+			"Highest Rated",
+			"Most Collected",
+			"Most Chapters",
+			"Title A - Z"
+		],
+		"canAscend": false
+	},
+	{
+		"type": "multi-select",
+		"id": "genre[]",
+		"title": "Genres",
+		"isGenre": true,
+		"canExclude": false,
+		"options": [
+			"Action",
+			"Adult",
+			"Adventure",
+			"Comedy",
+			"Drama",
+			"Eastern",
+			"Ecchi",
+			"Fan-fic",
+			"Fantasy",
+			"Game",
+			"Gender Bender",
+			"Harem",
+			"Historical",
+			"Horror",
+			"Josei",
+			"Martial Arts",
+			"Mature",
+			"Mecha",
+			"Mystery",
+			"Psychological",
+			"Reincarnation",
+			"Romance",
+			"School Life",
+			"Sci-fi",
+			"Seinen",
+			"Shoujo",
+			"Shounen Ai",
+			"Shounen",
+			"Slice of Life",
+			"Smut",
+			"Sports",
+			"Supernatural",
+			"System",
+			"Tragedy",
+			"Wuxia",
+			"Xianxia",
+			"Xuanhuan",
+			"Yaoi"
+		]
+	},
+	{
+		"type": "select",
+		"id": "genre_match",
+		"title": "Genre Match",
+		"hideFromHeader": true,
+		"options": [
+			"All selected",
+			"Any selected",
+			"Exclude selected"
+		],
+		"ids": [
+			"all",
+			"any",
+			"exclude"
+		]
+	},
+	{
+		"type": "select",
+		"id": "status",
+		"title": "Status",
+		"options": [
+			"All",
+			"Ongoing",
+			"Completed"
+		],
+		"ids": [
+			"",
+			"ongoing",
+			"completed"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "language[]",
+		"title": "Language",
+		"canExclude": false,
+		"hideFromHeader": true,
+		"options": [
+			"Chinese",
+			"Korean",
+			"Japanese",
+			"English"
+		],
+		"ids": [
+			"1",
+			"2",
+			"3",
+			"4"
+		]
+	},
+	{
+		"type": "select",
+		"id": "content_rating",
+		"title": "Content Rating",
+		"hideFromHeader": true,
+		"options": [
+			"All",
+			"General Audiences",
+			"Parental Guidance Suggested",
+			"Suggestive Content",
+			"Explicit Content (18+)"
+		],
+		"ids": [
+			"",
+			"general",
+			"guidance",
+			"suggestive",
+			"adults-only"
+		]
+	},
+	{
+		"type": "select",
+		"id": "last_updated",
+		"title": "Last Updated",
+		"hideFromHeader": true,
+		"options": [
+			"Any time",
+			"Within 24 hours",
+			"Within 7 days",
+			"Within 30 days",
+			"Within 3 months"
+		],
+		"ids": [
+			"",
+			"24-hours",
+			"7-days",
+			"30-days",
+			"3-months"
+		]
+	},
+	{
+		"type": "select",
+		"id": "chapters",
+		"title": "Chapters",
+		"hideFromHeader": true,
+		"options": [
+			"All",
+			"< 50",
+			"50 - 100",
+			"100 - 200",
+			"200 - 500",
+			"500 - 1000",
+			"> 1000"
+		],
+		"ids": [
+			"",
+			"under-50",
+			"50-100",
+			"100-200",
+			"200-500",
+			"500-1000",
+			"over-1000"
+		]
+	},
+	{
+		"type": "select",
+		"id": "rating",
+		"title": "Rating",
+		"hideFromHeader": true,
+		"options": [
+			"Any Rating",
+			"3+ Stars",
+			"4+ Stars",
+			"4.5+ Stars"
+		],
+		"ids": [
+			"",
+			"3",
+			"4",
+			"4.5"
+		]
+	}
+]
