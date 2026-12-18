@@ -45,6 +45,13 @@
 	},
 	{
 		"type": "multi-select",
+		"id": "content_ratings[]",
+		"title": "Content Rating",
+		"options": ["Safe", "Suggestive", "Erotica", "Pornographic"],
+		"ids": ["safe", "suggestive", "erotica", "pornographic"]
+	},
+	{
+		"type": "multi-select",
 		"id": "genres",
 		"title": "Genres",
 		"isGenre": true,
