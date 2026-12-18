@@ -1,6 +1,6 @@
 use crate::{
 	MangaFire,
-	helpers::api_request,
+	helpers::{api_request, parse_response},
 	models::{ApiManga, ApiResponse},
 };
 use aidoku::{
@@ -32,8 +32,8 @@ impl Home for MangaFire {
 
 		let responses: [core::result::Result<Response, RequestError>; 2] = Request::send_all([
 			api_request(
-				"/top-titles",
-				&mut [
+				"/titles/top",
+				&[
 					("type".into(), "trending".into()),
 					("days".into(), "1".into()),
 					("limit".into(), "30".into()),
@@ -41,7 +41,7 @@ impl Home for MangaFire {
 			)?,
 			api_request(
 				"/titles",
-				&mut [
+				&[
 					("order[chapter_updated_at]".into(), "desc".into()),
 					("hot".into(), "1".into()),
 					("page".into(), "1".into()),
@@ -58,15 +58,15 @@ impl Home for MangaFire {
 				title: Some("Trending".into()),
 				subtitle: Some("Trending Now".into()),
 				value: aidoku::HomeComponentValue::Scroller {
-					entries: trending_res?
-						.get_json::<ApiResponse<ApiManga>>()
-						.map(|json| {
-							json.items
+					entries: parse_response::<ApiResponse<ApiManga>>(trending_res?).map(
+						|json| {
+							json.data
 								.into_iter()
 								.map(Manga::from)
 								.map(Into::into)
 								.collect()
-						})?,
+						},
+					)?,
 					listing: None,
 				},
 			},
@@ -75,23 +75,21 @@ impl Home for MangaFire {
 				subtitle: Some("Fresh Chapters".into()),
 				value: aidoku::HomeComponentValue::MangaChapterList {
 					page_size: Some(5),
-					entries: latest_res?
-						.get_json::<ApiResponse<ApiManga>>()
-						.map(|json| {
-							json.items
-								.into_iter()
-								.map(|item| {
-									let chapter_number = item.latest_chapter;
-									MangaWithChapter {
-										manga: item.into(),
-										chapter: Chapter {
-											chapter_number,
-											..Default::default()
-										},
-									}
-								})
-								.collect()
-						})?,
+					entries: parse_response::<ApiResponse<ApiManga>>(latest_res?).map(|json| {
+						json.data
+							.into_iter()
+							.map(|item| {
+								let chapter_number = item.latest_chapter;
+								MangaWithChapter {
+									manga: item.into(),
+									chapter: Chapter {
+										chapter_number,
+										..Default::default()
+									},
+								}
+							})
+							.collect()
+					})?,
 					listing: None,
 				},
 			},
