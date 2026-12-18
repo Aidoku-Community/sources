@@ -21,7 +21,6 @@
 		"type": "select",
 		"id": "type",
 		"title": "Type",
-		"hideFromHeader": true,
 		"options": [
 			"All types",
 			"Manga",
@@ -43,7 +42,6 @@
 		"type": "select",
 		"id": "status",
 		"title": "Status",
-		"hideFromHeader": true,
 		"options": [
 			"Any status",
 			"Ongoing",
@@ -63,7 +61,6 @@
 		"type": "select",
 		"id": "nsfw",
 		"title": "Adult content",
-		"hideFromHeader": true,
 		"options": [
 			"Any",
 			"Exclude NSFW",

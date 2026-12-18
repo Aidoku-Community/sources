@@ -38,7 +38,6 @@
 		"type": "select",
 		"id": "adult",
 		"title": "Adult content",
-		"hideFromHeader": true,
 		"options": [
 			"Default",
 			"All",
