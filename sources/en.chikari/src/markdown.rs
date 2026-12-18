@@ -551,7 +551,43 @@ fn leaves_open(block: &str) -> bool {
 	depth > 0
 }
 
+fn plain_text(input: &str) -> String {
+	let mut paragraphs: Vec<String> = Vec::new();
+	let mut line = String::new();
+	for part in input.split('\n') {
+		for c in part.chars() {
+			if c.is_whitespace() {
+				if !line.is_empty() {
+					line.push(c);
+				}
+				continue;
+			}
+			let block = (line.is_empty() && matches!(c, '#' | '-' | '+' | '='))
+				|| (matches!(c, '.' | ')')
+					&& !line.is_empty()
+					&& line.bytes().all(|b| b.is_ascii_digit()));
+			if block
+				|| matches!(
+					c,
+					'\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '&' | '~' | '|'
+				) {
+				line.push('\\');
+			}
+			line.push(c);
+		}
+		let trimmed = line.trim_end();
+		if !trimmed.is_empty() {
+			paragraphs.push(String::from(trimmed));
+		}
+		line.clear();
+	}
+	paragraphs.join("\n\n")
+}
+
 pub fn to_markdown(input: &str) -> String {
+	if !input.contains('<') {
+		return hide(plain_text(input));
+	}
 	let mut pieces: Vec<String> = Vec::new();
 	let mut pending = String::default();
 	for block in blocks(input) {
@@ -578,15 +614,17 @@ pub fn to_markdown(input: &str) -> String {
 	}
 	pieces.retain(|piece| !piece.is_empty());
 	let text = pieces.join("\n\n");
-	let text = if settings::hide_watermark() {
-		blocks(&text)
-			.iter()
-			.map(|block| watermark::strip(block))
-			.filter(|block| !block.is_empty())
-			.collect::<Vec<String>>()
-			.join("\n\n")
-	} else {
-		text
-	};
-	text.trim().into()
+	hide(text).trim().into()
+}
+
+fn hide(text: String) -> String {
+	if !settings::hide_watermark() {
+		return text;
+	}
+	blocks(&text)
+		.iter()
+		.map(|block| watermark::strip(block))
+		.filter(|block| !block.is_empty())
+		.collect::<Vec<String>>()
+		.join("\n\n")
 }
