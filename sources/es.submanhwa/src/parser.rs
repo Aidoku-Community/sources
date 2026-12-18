@@ -220,6 +220,9 @@ pub fn parse_update_mangas(html: &Document, panel_id: &str) -> Vec<Manga> {
 		.map(|cards| {
 			cards
 				.filter_map(|card| {
+					if card.select_first(".type-badge:contains(video)").is_some() {
+						return None;
+					}
 					let title = card.select_first(".up-title")?.text()?;
 					let key = manga_key(&card.attr("abs:href")?)?;
 					let cover = card
