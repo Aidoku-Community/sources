@@ -12,7 +12,8 @@
 				"type": "switch",
 				"key": "labelNovels",
 				"title": "Label Novels",
-				"default": true
+				"default": true,
+				"refreshes": ["content"]
 			}
 		]
 	}

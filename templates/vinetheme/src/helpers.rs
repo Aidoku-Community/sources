@@ -11,6 +11,17 @@ use aidoku::{
 };
 
 pub fn plain_text(value: &str) -> Option<String> {
+	// Discover shows italicized quotes as plain text.
+	let value = value
+		.lines()
+		.map(|line| {
+			let line = line.trim();
+			line.strip_prefix('*')
+				.and_then(|s| s.strip_suffix('*'))
+				.unwrap_or(line)
+		})
+		.collect::<Vec<_>>()
+		.join("\n");
 	Html::parse(format!("<div id=plain>{value}</div>"))
 		.ok()?
 		.select_first("#plain")?
@@ -31,7 +42,7 @@ pub fn compact(manga: Manga) -> Manga {
 }
 
 pub fn novel_title(title: String, novel: bool) -> String {
-	if novel && settings::label_novels() {
+	if novel && settings::label_novels() && !title.ends_with(" (Novel)") {
 		format!("{title} (Novel)")
 	} else {
 		title

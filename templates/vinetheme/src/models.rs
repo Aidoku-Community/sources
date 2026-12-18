@@ -203,7 +203,15 @@ impl TryFrom<Series> for Manga {
 		let description = series
 			.description
 			.filter(|s| !s.trim().is_empty())
-			.map(|s| markdown::parse(&s.replace("\\r\\n", "\n").replace("\\n", "\n")))
+			.map(|s| {
+				let text = s.trim().replace("\\r\\n", "\n").replace("\\n", "\n");
+				// Non-HTML synopses can already contain Markdown.
+				if text.contains('<') {
+					markdown::parse(&text)
+				} else {
+					Ok(text)
+				}
+			})
 			.transpose()?
 			.filter(|s| !s.is_empty());
 		Ok(Manga {

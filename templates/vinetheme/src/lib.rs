@@ -17,6 +17,7 @@ mod settings;
 
 pub use helpers::{checked, compact};
 pub use imp::Impl;
+pub use rsc::{extract, text};
 
 pub struct Params {
 	pub base_url: Cow<'static, str>,

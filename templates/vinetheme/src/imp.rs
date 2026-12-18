@@ -14,11 +14,11 @@ use aidoku::{
 	prelude::*,
 };
 
-const SORTS: [&str; 7] = [
-	"updated", "popular", "trending", "views", "rating", "longest", "newest",
-];
-
 pub trait Impl {
+	const SORTS: &[&str] = &[
+		"updated", "popular", "trending", "views", "rating", "longest", "newest",
+	];
+
 	fn new() -> Self;
 
 	fn params(&self) -> Params;
@@ -156,6 +156,10 @@ pub trait Impl {
 		Ok(manga)
 	}
 
+	fn decode_chapter(&self, _body: &str) -> Result<String> {
+		bail!("Chapter is locked or has no pages")
+	}
+
 	fn get_page_list(&self, params: &Params, manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
 		let url = format!(
 			"{}/series/{}/chapter/{}",
@@ -174,8 +178,13 @@ pub trait Impl {
 			.protection_config
 			.is_none_or(|config| config.is_protected);
 		let detail = reader.chapter;
-		if let Some(content) = detail.content.as_deref().filter(|c| !c.trim().is_empty()) {
-			let text = markdown::parse(&rsc::text(&body, content)?)?;
+		let content = match detail.content.as_deref() {
+			Some(text) if !text.trim().is_empty() => Some(rsc::text(&body, text)?),
+			_ if detail.pages.is_empty() => Some(self.decode_chapter(&body)?.into()),
+			_ => None,
+		};
+		if let Some(content) = content {
+			let text = markdown::parse(&content)?;
 			if text.is_empty() {
 				bail!("Empty chapter content");
 			}
@@ -183,9 +192,6 @@ pub trait Impl {
 				content: PageContent::text(text),
 				..Default::default()
 			}]);
-		}
-		if detail.pages.is_empty() {
-			bail!("Chapter is locked or has no pages");
 		}
 		detail
 			.pages
@@ -256,7 +262,7 @@ pub trait Impl {
 		for filter in filters {
 			match filter {
 				FilterValue::Sort { index, .. } => {
-					if let Some(sort) = SORTS.get(*index as usize) {
+					if let Some(sort) = Self::SORTS.get(*index as usize) {
 						qs.set("sort", Some(sort));
 					}
 				}

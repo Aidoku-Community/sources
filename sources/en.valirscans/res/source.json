@@ -2,7 +2,7 @@
 	"info": {
 		"id": "en.valirscans",
 		"name": "ValirScans",
-		"version": 1,
+		"version": 2,
 		"url": "https://valirscans.org",
 		"contentRating": 1,
 		"languages": [
