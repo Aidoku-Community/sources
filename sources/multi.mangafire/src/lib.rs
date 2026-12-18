@@ -108,6 +108,9 @@ impl Source for MangaFire {
 		if let Some(query) = query {
 			qs.push(("keyword".into(), query.into()));
 		}
+		for lang in settings::get_languages()? {
+			qs.push(("languages[]".into(), lang.into()));
+		}
 		qs.push(("page".into(), page.to_string().into()));
 		qs.push(("limit".into(), "50".into()));
 
