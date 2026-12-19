@@ -19,7 +19,6 @@ pub struct ApiMeta {
 #[derive(Deserialize)]
 pub struct ApiManga {
 	pub id: String,
-	pub slug: Option<String>,
 	pub title: String,
 	pub poster: Option<ApiPoster>,
 	pub latest_chapter: Option<f32>,
@@ -30,9 +29,7 @@ impl From<ApiManga> for Manga {
 		Manga {
 			key: value.id,
 			title: value.title,
-			cover: value
-				.poster
-				.and_then(|poster| poster.large.or(poster.medium).or(poster.small)),
+			cover: value.poster.and_then(ApiPoster::url),
 			..Default::default()
 		}
 	}
@@ -45,6 +42,12 @@ pub struct ApiPoster {
 	pub large: Option<String>,
 }
 
+impl ApiPoster {
+	pub fn url(self) -> Option<String> {
+		self.large.or(self.medium).or(self.small)
+	}
+}
+
 #[derive(Deserialize)]
 pub struct ApiDetailsResponse {
 	pub data: ApiMangaDetails,
@@ -52,8 +55,6 @@ pub struct ApiDetailsResponse {
 
 #[derive(Deserialize)]
 pub struct ApiMangaDetails {
-	// pub hid: String,
-	// pub slug: Option<String>,
 	pub title: String,
 	#[serde(rename = "type")]
 	pub manga_type: Option<String>,

@@ -130,9 +130,7 @@ impl Source for MangaFire {
 				api_get::<ApiDetailsResponse>(&format!("/titles/{}", manga.key), &[])?.data;
 
 			manga.title = details.title;
-			manga.cover = details
-				.poster
-				.and_then(|poster| poster.large.or(poster.medium).or(poster.small));
+			manga.cover = details.poster.and_then(ApiPoster::url);
 			manga.authors = details.authors.map(entity_titles);
 			manga.artists = details.artists.map(entity_titles);
 			manga.description = details.synopsis_html.and_then(|html| {
@@ -141,7 +139,18 @@ impl Source for MangaFire {
 					.and_then(|doc| doc.select_first("body").and_then(|body| body.text()))
 			});
 			manga.url = Some(format!("{BASE_URL}/title/{}", manga.key));
-			manga.tags = Some(api_tags(details.genres, details.themes));
+			let tags = api_tags(details.genres, details.themes);
+			manga.content_rating = if tags
+				.iter()
+				.any(|tag| matches!(tag.as_str(), "Adult" | "Mature" | "Smut"))
+			{
+				ContentRating::NSFW
+			} else if tags.iter().any(|tag| tag == "Ecchi") {
+				ContentRating::Suggestive
+			} else {
+				ContentRating::Unknown
+			};
+			manga.tags = Some(tags);
 			manga.status = match details.status.as_deref() {
 				Some("releasing") => MangaStatus::Ongoing,
 				Some("finished") => MangaStatus::Completed,
@@ -149,22 +158,6 @@ impl Source for MangaFire {
 				Some("discontinued") => MangaStatus::Cancelled,
 				_ => MangaStatus::Unknown,
 			};
-			manga.content_rating = manga
-				.tags
-				.as_ref()
-				.map(|tags| {
-					if tags
-						.iter()
-						.any(|tag| matches!(tag.as_str(), "Adult" | "Mature" | "Smut"))
-					{
-						ContentRating::NSFW
-					} else if tags.iter().any(|tag| tag == "Ecchi") {
-						ContentRating::Suggestive
-					} else {
-						ContentRating::Unknown
-					}
-				})
-				.unwrap_or_default();
 			manga.viewer = match details.manga_type.as_deref() {
 				Some("manhua" | "manhwa") => Viewer::Webtoon,
 				_ => Viewer::RightToLeft,
