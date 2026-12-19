@@ -1,7 +1,7 @@
 use crate::{
 	BASE_URL,
 	models::{ApiEntity, ApiTagsResponse},
-	vrf,
+	vrf::Keys,
 };
 use aidoku::{
 	Result,
@@ -19,7 +19,9 @@ use aidoku::{
 };
 use serde::de::DeserializeOwned;
 
-pub fn api_request<'a>(path: &str, params: &[(Cow<'a, str>, Cow<'a, str>)]) -> Result<Request> {
+type Params<'a> = [(Cow<'a, str>, Cow<'a, str>)];
+
+fn api_request(path: &str, params: &Params, keys: &Keys) -> Result<Request> {
 	let mut target = format!("/api/v2{path}");
 	for (position, (key, value)) in params.iter().enumerate() {
 		target.push(if position == 0 { '?' } else { '&' });
@@ -27,7 +29,7 @@ pub fn api_request<'a>(path: &str, params: &[(Cow<'a, str>, Cow<'a, str>)]) -> R
 		target.push('=');
 		target.push_str(&encode_uri_component(value.as_ref()));
 	}
-	let vrf = vrf::sign(&target, current_date());
+	let vrf = keys.sign(&target, current_date());
 	target.push(if params.is_empty() { '?' } else { '&' });
 	target.push_str("vrf=");
 	target.push_str(&vrf);
@@ -37,24 +39,54 @@ pub fn api_request<'a>(path: &str, params: &[(Cow<'a, str>, Cow<'a, str>)]) -> R
 		.header("Referer", &format!("{BASE_URL}/")))
 }
 
-pub fn parse_response<T: DeserializeOwned>(response: Response) -> Result<T> {
+fn is_key_retired(response: &Response) -> bool {
+	response.status_code() == 403
+		&& response
+			.get_string()
+			.is_ok_and(|body| body.contains("\"key_retired\""))
+}
+
+fn parse_response<T: DeserializeOwned>(response: Response, keys: &Keys) -> Result<T> {
 	let status = response.status_code();
 	if !(200..300).contains(&status) {
 		bail!("MangaFire returned HTTP {status}");
 	}
 	let data = response.get_data()?;
 	if response.get_header("X-Enc").as_deref() == Some("1") {
-		Ok(serde_json::from_slice(&vrf::decrypt(&data)?)?)
+		Ok(serde_json::from_slice(&keys.decrypt(&data)?)?)
 	} else {
 		Ok(serde_json::from_slice(&data)?)
 	}
 }
 
-pub fn api_get<T: DeserializeOwned>(
-	path: &str,
-	params: &[(Cow<'_, str>, Cow<'_, str>)],
-) -> Result<T> {
-	parse_response(api_request(path, params)?.send()?)
+// Sends in parallel; refreshes retired keys and retries once
+pub fn api_get_all<T: DeserializeOwned, const N: usize>(
+	requests: [(&str, &Params); N],
+) -> Result<[T; N]> {
+	let send = |keys: &Keys| {
+		requests
+			.iter()
+			.map(|(path, params)| api_request(path, params, keys))
+			.collect::<Result<Vec<_>>>()
+			.map(Request::send_all)
+	};
+	let mut keys = Keys::get()?;
+	let mut responses = send(&keys)?;
+	if responses.iter().flatten().any(is_key_retired) {
+		keys = Keys::refresh()?;
+		responses = send(&keys)?;
+	}
+	responses
+		.into_iter()
+		.map(|response| parse_response(response?, &keys))
+		.collect::<Result<Vec<_>>>()?
+		.try_into()
+		.map_err(|_| error!("Missing API response"))
+}
+
+pub fn api_get<T: DeserializeOwned>(path: &str, params: &Params) -> Result<T> {
+	let [response] = api_get_all([(path, params)])?;
+	Ok(response)
 }
 
 pub fn find_tag_id(keyword: &str, tag_type: &str) -> Result<Option<String>> {
@@ -73,12 +105,10 @@ pub fn entity_titles(entities: Vec<ApiEntity>) -> Vec<String> {
 }
 
 pub fn api_tags(genres: Option<Vec<ApiEntity>>, themes: Option<Vec<ApiEntity>>) -> Vec<String> {
-	let mut tags = Vec::new();
-	if let Some(genres) = genres {
-		tags.extend(entity_titles(genres));
-	}
-	if let Some(themes) = themes {
-		tags.extend(entity_titles(themes));
-	}
-	tags
+	genres
+		.into_iter()
+		.chain(themes)
+		.flatten()
+		.map(|entity| entity.name)
+		.collect()
 }
