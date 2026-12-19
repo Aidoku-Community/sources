@@ -1,15 +1,11 @@
 use crate::{
 	MangaFire,
-	helpers::{api_request, parse_response},
+	helpers::api_get_all,
 	models::{ApiManga, ApiResponse},
 };
 use aidoku::{
 	Chapter, Home, HomeComponent, HomeLayout, HomePartialResult, Manga, MangaWithChapter, Result,
-	alloc::vec,
-	imports::{
-		net::{Request, RequestError, Response},
-		std::send_partial_result,
-	},
+	alloc::vec, imports::std::send_partial_result,
 };
 
 impl Home for MangaFire {
@@ -30,16 +26,16 @@ impl Home for MangaFire {
 			],
 		}));
 
-		let responses: [core::result::Result<Response, RequestError>; 2] = Request::send_all([
-			api_request(
+		let [trending, latest] = api_get_all::<ApiResponse<ApiManga>, _>([
+			(
 				"/titles/top",
 				&[
 					("type".into(), "trending".into()),
 					("days".into(), "1".into()),
 					("limit".into(), "30".into()),
 				],
-			)?,
-			api_request(
+			),
+			(
 				"/titles",
 				&[
 					("order[chapter_updated_at]".into(), "desc".into()),
@@ -47,26 +43,20 @@ impl Home for MangaFire {
 					("page".into(), "1".into()),
 					("limit".into(), "30".into()),
 				],
-			)?,
-		])
-		.try_into()
-		.expect("requests vec length should be 2");
-		let [trending_res, latest_res] = responses;
+			),
+		])?;
 
 		let components = vec![
 			HomeComponent {
 				title: Some("Trending".into()),
 				subtitle: Some("Trending Now".into()),
 				value: aidoku::HomeComponentValue::Scroller {
-					entries: parse_response::<ApiResponse<ApiManga>>(trending_res?).map(
-						|json| {
-							json.data
-								.into_iter()
-								.map(Manga::from)
-								.map(Into::into)
-								.collect()
-						},
-					)?,
+					entries: trending
+						.data
+						.into_iter()
+						.map(Manga::from)
+						.map(Into::into)
+						.collect(),
 					listing: None,
 				},
 			},
@@ -75,21 +65,20 @@ impl Home for MangaFire {
 				subtitle: Some("Fresh Chapters".into()),
 				value: aidoku::HomeComponentValue::MangaChapterList {
 					page_size: Some(5),
-					entries: parse_response::<ApiResponse<ApiManga>>(latest_res?).map(|json| {
-						json.data
-							.into_iter()
-							.map(|item| {
-								let chapter_number = item.latest_chapter;
-								MangaWithChapter {
-									manga: item.into(),
-									chapter: Chapter {
-										chapter_number,
-										..Default::default()
-									},
-								}
-							})
-							.collect()
-					})?,
+					entries: latest
+						.data
+						.into_iter()
+						.map(|item| {
+							let chapter_number = item.latest_chapter;
+							MangaWithChapter {
+								manga: item.into(),
+								chapter: Chapter {
+									chapter_number,
+									..Default::default()
+								},
+							}
+						})
+						.collect(),
 					listing: None,
 				},
 			},
