@@ -1,0 +1,48 @@
+{
+	"info": {
+		"id": "zh.freexcomic",
+		"name": "漫小肆韓漫",
+		"altNames": ["FreeXcomic", "漫小肆韩漫"],
+		"version": 1,
+		"urls": [
+			"https://www.jjmhw13.one",
+			"https://www.jjmhw9.top",
+			"https://www.jjmhw8.top",
+			"https://www.jjmhw.cc"
+		],
+		"contentRating": 2,
+		"languages": ["zh"],
+		"minAppVersion": "0.7.1"
+	},
+	"config": {
+		"allowsBaseUrlSelect": true,
+		"hidesFiltersWhileSearching": true,
+		"supportsTagSearch": true
+	},
+	"listings": [
+		{
+			"id": "update",
+			"name": "最近更新"
+		},
+		{
+			"id": "总榜",
+			"name": "总榜"
+		},
+		{
+			"id": "月榜",
+			"name": "月榜"
+		},
+		{
+			"id": "新书榜",
+			"name": "新书榜"
+		},
+		{
+			"id": "完结榜",
+			"name": "完结榜"
+		},
+		{
+			"id": "推荐",
+			"name": "推荐"
+		}
+	]
+}
