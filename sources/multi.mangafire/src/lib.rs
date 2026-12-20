@@ -63,10 +63,12 @@ impl Source for MangaFire {
 						5 => ("order[year]", "desc"),
 						6 => ("order[year]", "asc"),
 						7 => ("order[score]", "desc"),
-						8 => ("order[views_7d]", "desc"),
-						9 => ("order[views_30d]", "desc"),
-						10 => ("order[views_total]", "desc"),
-						11 => ("order[follows_total]", "desc"),
+						8 => ("order[rank]", "asc"),
+						9 => ("order[trending]", "desc"),
+						10 => ("order[views_7d]", "desc"),
+						11 => ("order[views_30d]", "desc"),
+						12 => ("order[views_total]", "desc"),
+						13 => ("order[follows_total]", "desc"),
 						_ => bail!("Invalid sort filter index"),
 					};
 					qs.push((key.into(), value.into()));
@@ -106,6 +108,9 @@ impl Source for MangaFire {
 		if let Some(query) = query {
 			qs.push(("keyword".into(), query.into()));
 		}
+		for lang in settings::get_languages()? {
+			qs.push(("languages[]".into(), lang.into()));
+		}
 		qs.push(("page".into(), page.to_string().into()));
 		qs.push(("limit".into(), "50".into()));
 
@@ -139,24 +144,19 @@ impl Source for MangaFire {
 					.and_then(|doc| doc.select_first("body").and_then(|body| body.text()))
 			});
 			manga.url = Some(format!("{BASE_URL}/title/{}", manga.key));
-			let tags = api_tags(details.genres, details.themes);
-			manga.content_rating = if tags
-				.iter()
-				.any(|tag| matches!(tag.as_str(), "Adult" | "Mature" | "Smut"))
-			{
-				ContentRating::NSFW
-			} else if tags.iter().any(|tag| tag == "Ecchi") {
-				ContentRating::Suggestive
-			} else {
-				ContentRating::Unknown
-			};
-			manga.tags = Some(tags);
+			manga.tags = Some(api_tags(details.genres, details.themes));
 			manga.status = match details.status.as_deref() {
 				Some("releasing") => MangaStatus::Ongoing,
 				Some("finished") => MangaStatus::Completed,
 				Some("on_hiatus") => MangaStatus::Hiatus,
 				Some("discontinued") => MangaStatus::Cancelled,
 				_ => MangaStatus::Unknown,
+			};
+			manga.content_rating = match details.content_rating.as_deref() {
+				Some("safe") => ContentRating::Safe,
+				Some("suggestive") => ContentRating::Suggestive,
+				Some("erotica" | "pornographic") => ContentRating::NSFW,
+				_ => ContentRating::Unknown,
 			};
 			manga.viewer = match details.manga_type.as_deref() {
 				Some("manhua" | "manhwa") => Viewer::Webtoon,
@@ -237,14 +237,26 @@ impl DeepLinkHandler for MangaFire {
 
 		if let Some(path) = path.strip_prefix(TITLE_PATH) {
 			// ex: https://mangafire.to/title/dkw-one-piece -> dkw
-			// ex: https://mangafire.to/title/pm666-haimiya-senpai-is-scary-but-cute/7511141-chapter-34-en -> pm666
+			// ex: https://mangafire.to/title/pm666-haimiya-senpai-wa-kowakute-kawaii/chapter/o9r601 -> pm666, o9r601
 			let key = path
 				.split(['-', '/'])
 				.next()
 				.filter(|hid| !hid.is_empty())
 				.map(String::from)
 				.ok_or(error!("Missing manga hid"))?;
-			Ok(Some(DeepLinkResult::Manga { key }))
+			if let Some((_, chapter)) = path.split_once("/chapter/")
+				&& let Some(chapter) = chapter
+					.split(['/', '?', '#'])
+					.next()
+					.filter(|id| !id.is_empty())
+			{
+				Ok(Some(DeepLinkResult::Chapter {
+					manga_key: key,
+					key: chapter.into(),
+				}))
+			} else {
+				Ok(Some(DeepLinkResult::Manga { key }))
+			}
 		} else {
 			Ok(None)
 		}
@@ -252,3 +264,35 @@ impl DeepLinkHandler for MangaFire {
 }
 
 register_source!(MangaFire, Home, ImageRequestProvider, DeepLinkHandler);
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use aidoku_test::aidoku_test;
+
+	#[aidoku_test]
+	fn deep_links() {
+		let link = |url: &str| MangaFire.handle_deep_link(url.into()).unwrap();
+		assert_eq!(
+			link("https://mangafire.to/title/dkw-one-piece"),
+			Some(DeepLinkResult::Manga { key: "dkw".into() })
+		);
+		assert_eq!(
+			link(
+				"https://mangafire.to/title/pm666-haimiya-senpai-wa-kowakute-kawaii/chapter/o9r601?page=2"
+			),
+			Some(DeepLinkResult::Chapter {
+				manga_key: "pm666".into(),
+				key: "o9r601".into()
+			})
+		);
+		assert_eq!(
+			link(
+				"https://mangafire.to/title/pm666-haimiya-senpai-is-scary-but-cute/7511141-chapter-34-en"
+			),
+			Some(DeepLinkResult::Manga {
+				key: "pm666".into()
+			})
+		);
+	}
+}
