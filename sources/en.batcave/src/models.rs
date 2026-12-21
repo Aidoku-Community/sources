@@ -47,5 +47,17 @@ impl SingleChapter {
 
 #[derive(Deserialize)]
 pub struct PageList {
-	pub images: Vec<String>,
+	images: Vec<String>,
+	pages: Option<usize>,
+}
+
+impl PageList {
+	/// Trim to pages, since extra entries in the image list return 404
+	pub fn into_images(self) -> Vec<String> {
+		let mut images = self.images;
+		if let Some(pages) = self.pages {
+			images.truncate(pages);
+		}
+		images
+	}
 }

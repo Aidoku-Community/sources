@@ -211,7 +211,7 @@ impl Source for BatCave {
 						let page_list = serde_json::from_str::<PageList>(page_json_str).ok()?;
 
 						let pages = page_list
-							.images
+							.into_images()
 							.into_iter()
 							.map(|page_url| {
 								let url = if page_url.starts_with("/") {
