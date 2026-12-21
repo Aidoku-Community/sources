@@ -101,7 +101,8 @@ pub fn parse_page(html: &Document) -> MangaPageResult {
 fn credits(names: impl Iterator<Item = String>) -> Option<Vec<String>> {
 	let mut credits: Vec<String> = Vec::new();
 	for name in names {
-		if !name.is_empty() && !credits.contains(&name) {
+		// The site prints "--" where a series has no credits
+		if !name.is_empty() && name != "--" && !credits.contains(&name) {
 			credits.push(name);
 		}
 	}
