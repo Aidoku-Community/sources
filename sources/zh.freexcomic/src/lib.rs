@@ -60,7 +60,7 @@ impl Source for Freexcomic {
 	}
 
 	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		Url::Chapter(&chapter.key).html()?.pages()
+		Ok(Url::Chapter(&chapter.key).html()?.pages())
 	}
 }
 

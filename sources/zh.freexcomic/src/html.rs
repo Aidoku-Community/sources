@@ -11,7 +11,7 @@ pub trait Parser {
 	fn rank(&self, title: &str) -> Result<MangaPageResult>;
 	fn update_details(&self, manga: &mut Manga) -> Result<()>;
 	fn chapters(&self) -> Result<Vec<Chapter>>;
-	fn pages(&self) -> Result<Vec<Page>>;
+	fn pages(&self) -> Vec<Page>;
 	fn book_id(&self) -> Option<String>;
 }
 
@@ -118,22 +118,17 @@ impl Parser for Document {
 			.collect())
 	}
 
-	fn pages(&self) -> Result<Vec<Page>> {
-		let pages: Vec<Page> = self
-			.select(".comicpage img")
+	fn pages(&self) -> Vec<Page> {
+		self.select(".comicpage img")
 			.into_iter()
 			.flatten()
 			.filter_map(|img| img.attr("data-original").or_else(|| img.attr("src")))
 			.filter(|url| !url.is_empty())
 			.map(|url| Page {
-				content: PageContent::Url(url, None),
+				content: PageContent::url(url),
 				..Default::default()
 			})
-			.collect();
-		if pages.is_empty() {
-			bail!("No pages found");
-		}
-		Ok(pages)
+			.collect()
 	}
 
 	fn book_id(&self) -> Option<String> {
@@ -182,7 +177,6 @@ fn background_url(style: &str) -> Option<String> {
 
 // "第12話-標題" -> (12, "標題")
 fn parse_chapter_title(text: &str) -> (Option<f32>, Option<String>) {
-	let text = text.trim();
 	let parsed = text.strip_prefix('第').and_then(|rest| {
 		let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.'))?;
 		let number = rest[..end].parse::<f32>().ok()?;
