@@ -177,6 +177,7 @@ impl Source for MangaFire {
 			let mut chapters = Vec::new();
 			let languages = settings::get_languages()?;
 			for lang in &languages {
+				let mut language_chapters = Vec::new();
 				let mut page = 1;
 				loop {
 					let response = api_get::<ApiResponse<ApiChapter>>(
@@ -190,18 +191,22 @@ impl Source for MangaFire {
 						],
 					)?;
 
-					chapters.extend(
-						response
-							.data
-							.into_iter()
-							.map(|chapter| chapter.into_chapter(&manga.key, lang)),
-					);
+					language_chapters.extend(response.data);
 
 					if !response.meta.is_some_and(|meta| meta.has_more) {
 						break;
 					}
 					page += 1;
 				}
+				if settings::merge_chapters() {
+					language_chapters =
+						merge_duplicates(language_chapters, settings::prefer_official());
+				}
+				chapters.extend(
+					language_chapters
+						.into_iter()
+						.map(|chapter| chapter.into_chapter(&manga.key, lang)),
+				);
 			}
 			if languages.len() > 1 {
 				chapters.sort_by_key(|c| core::cmp::Reverse(c.chapter_number.map(|n| n as i32)));
@@ -273,6 +278,7 @@ register_source!(MangaFire, Home, ImageRequestProvider, DeepLinkHandler);
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use aidoku::alloc::vec;
 	use aidoku_test::aidoku_test;
 
 	#[aidoku_test]
@@ -299,5 +305,33 @@ mod tests {
 				key: "pm666".into()
 			})
 		);
+	}
+
+	#[aidoku_test]
+	fn merges_duplicate_chapters() {
+		let chapter = |id: &str, number: f32, official: bool, created_at: i64| ApiChapter {
+			id: id.into(),
+			number,
+			name: None,
+			r#type: Some(if official { "official" } else { "unofficial" }.into()),
+			created_at: Some(created_at),
+		};
+		let chapters = || {
+			vec![
+				chapter("a", 2.0, false, 5),
+				chapter("b", 2.0, true, 9),
+				chapter("c", 1.0, false, 3),
+				chapter("d", 1.0, false, 1),
+				chapter("e", 0.5, true, 2),
+			]
+		};
+		let ids = |prefer_official| -> Vec<String> {
+			merge_duplicates(chapters(), prefer_official)
+				.into_iter()
+				.map(|c| c.id)
+				.collect()
+		};
+		assert_eq!(ids(true), ["b", "d", "e"]);
+		assert_eq!(ids(false), ["a", "d", "e"]);
 	}
 }
