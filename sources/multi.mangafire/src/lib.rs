@@ -1,7 +1,8 @@
 #![no_std]
 use aidoku::{
 	Chapter, ContentRating, DeepLinkHandler, DeepLinkResult, FilterValue, ImageRequestProvider,
-	Manga, MangaPageResult, MangaStatus, Page, PageContext, Result, Source, Viewer,
+	Listing, ListingProvider, Manga, MangaPageResult, MangaStatus, Page, PageContext, Result,
+	Source, Viewer,
 	alloc::{String, Vec, string::ToString},
 	imports::{html::Html, net::Request, std::send_partial_result},
 	prelude::*,
@@ -237,6 +238,16 @@ impl ImageRequestProvider for MangaFire {
 	}
 }
 
+impl ListingProvider for MangaFire {
+	fn get_manga_list(&self, listing: Listing, page: i32) -> Result<MangaPageResult> {
+		let (path, params) = home::list_params(&listing.id, page, "60")?;
+		api_get::<ApiResponse<ApiManga>>(path, &params).map(|response| MangaPageResult {
+			entries: response.data.into_iter().map(Manga::from).collect(),
+			has_next_page: response.meta.is_some_and(|meta| meta.has_more),
+		})
+	}
+}
+
 impl DeepLinkHandler for MangaFire {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
 		let Some(path) = url.strip_prefix(BASE_URL) else {
@@ -273,7 +284,13 @@ impl DeepLinkHandler for MangaFire {
 	}
 }
 
-register_source!(MangaFire, Home, ImageRequestProvider, DeepLinkHandler);
+register_source!(
+	MangaFire,
+	Home,
+	ListingProvider,
+	ImageRequestProvider,
+	DeepLinkHandler
+);
 
 #[cfg(test)]
 mod tests {

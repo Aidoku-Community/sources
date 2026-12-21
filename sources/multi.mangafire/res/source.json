@@ -8,6 +8,16 @@
 		"languages": ["en", "es", "es-419", "fr", "ja", "pt", "pt-BR"],
 		"minAppVersion": "0.7.1"
 	},
+	"listings": [
+		{
+			"id": "trending-manga",
+			"name": "Trending Manga"
+		},
+		{
+			"id": "trending-webtoon",
+			"name": "Trending Webtoon"
+		}
+	],
 	"config": {
 		"breakingChangeVersion": 9
 	}
