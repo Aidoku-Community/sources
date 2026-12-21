@@ -1,12 +1,13 @@
 use crate::{
 	BASE_URL,
-	models::{ApiEntity, ApiTagsResponse},
+	models::{ApiChapter, ApiEntity, ApiTagsResponse},
 	vrf::Keys,
 };
 use aidoku::{
 	Result,
 	alloc::{
 		borrow::Cow,
+		collections::BTreeMap,
 		string::{String, ToString},
 		vec::Vec,
 	},
@@ -111,4 +112,30 @@ pub fn api_tags(genres: Option<Vec<ApiEntity>>, themes: Option<Vec<ApiEntity>>) 
 		.flatten()
 		.map(|entity| entity.name)
 		.collect()
+}
+
+// Keeps one upload per number: the preferred release type, then the earliest upload.
+pub fn merge_duplicates(chapters: Vec<ApiChapter>, prefer_official: bool) -> Vec<ApiChapter> {
+	let rank = |chapter: &ApiChapter| {
+		(
+			(chapter.r#type.as_deref() == Some("official")) != prefer_official,
+			chapter.created_at.unwrap_or(i64::MAX),
+		)
+	};
+	let mut merged: Vec<ApiChapter> = Vec::new();
+	let mut positions = BTreeMap::new();
+	for chapter in chapters {
+		match positions.get(&chapter.number.to_bits()) {
+			Some(&position) => {
+				if rank(&chapter) < rank(&merged[position]) {
+					merged[position] = chapter;
+				}
+			}
+			None => {
+				positions.insert(chapter.number.to_bits(), merged.len());
+				merged.push(chapter);
+			}
+		}
+	}
+	merged
 }

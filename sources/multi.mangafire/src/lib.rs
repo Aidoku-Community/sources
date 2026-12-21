@@ -1,7 +1,8 @@
 #![no_std]
 use aidoku::{
 	Chapter, ContentRating, DeepLinkHandler, DeepLinkResult, FilterValue, ImageRequestProvider,
-	Manga, MangaPageResult, MangaStatus, Page, PageContext, Result, Source, Viewer,
+	Listing, ListingProvider, Manga, MangaPageResult, MangaStatus, Page, PageContext, Result,
+	Source, Viewer,
 	alloc::{String, Vec, string::ToString},
 	imports::{html::Html, net::Request, std::send_partial_result},
 	prelude::*,
@@ -111,6 +112,11 @@ impl Source for MangaFire {
 		for lang in settings::get_languages()? {
 			qs.push(("languages[]".into(), lang.into()));
 		}
+		if !qs.iter().any(|(key, _)| key == "content_ratings[]") {
+			for rating in settings::get_content_ratings()? {
+				qs.push(("content_ratings[]".into(), rating.into()));
+			}
+		}
 		qs.push(("page".into(), page.to_string().into()));
 		qs.push(("limit".into(), "50".into()));
 
@@ -172,6 +178,7 @@ impl Source for MangaFire {
 			let mut chapters = Vec::new();
 			let languages = settings::get_languages()?;
 			for lang in &languages {
+				let mut language_chapters = Vec::new();
 				let mut page = 1;
 				loop {
 					let response = api_get::<ApiResponse<ApiChapter>>(
@@ -185,18 +192,22 @@ impl Source for MangaFire {
 						],
 					)?;
 
-					chapters.extend(
-						response
-							.data
-							.into_iter()
-							.map(|chapter| chapter.into_chapter(&manga.key, lang)),
-					);
+					language_chapters.extend(response.data);
 
 					if !response.meta.is_some_and(|meta| meta.has_more) {
 						break;
 					}
 					page += 1;
 				}
+				if settings::merge_chapters() {
+					language_chapters =
+						merge_duplicates(language_chapters, settings::prefer_official());
+				}
+				chapters.extend(
+					language_chapters
+						.into_iter()
+						.map(|chapter| chapter.into_chapter(&manga.key, lang)),
+				);
 			}
 			if languages.len() > 1 {
 				chapters.sort_by_key(|c| core::cmp::Reverse(c.chapter_number.map(|n| n as i32)));
@@ -224,6 +235,16 @@ impl Source for MangaFire {
 impl ImageRequestProvider for MangaFire {
 	fn get_image_request(&self, url: String, _context: Option<PageContext>) -> Result<Request> {
 		Ok(Request::get(url)?.header("Referer", &format!("{BASE_URL}/")))
+	}
+}
+
+impl ListingProvider for MangaFire {
+	fn get_manga_list(&self, listing: Listing, page: i32) -> Result<MangaPageResult> {
+		let (path, params) = home::list_params(&listing.id, page, "60")?;
+		api_get::<ApiResponse<ApiManga>>(path, &params).map(|response| MangaPageResult {
+			entries: response.data.into_iter().map(Manga::from).collect(),
+			has_next_page: response.meta.is_some_and(|meta| meta.has_more),
+		})
 	}
 }
 
@@ -263,11 +284,18 @@ impl DeepLinkHandler for MangaFire {
 	}
 }
 
-register_source!(MangaFire, Home, ImageRequestProvider, DeepLinkHandler);
+register_source!(
+	MangaFire,
+	Home,
+	ListingProvider,
+	ImageRequestProvider,
+	DeepLinkHandler
+);
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use aidoku::alloc::vec;
 	use aidoku_test::aidoku_test;
 
 	#[aidoku_test]
@@ -294,5 +322,33 @@ mod tests {
 				key: "pm666".into()
 			})
 		);
+	}
+
+	#[aidoku_test]
+	fn merges_duplicate_chapters() {
+		let chapter = |id: &str, number: f32, official: bool, created_at: i64| ApiChapter {
+			id: id.into(),
+			number,
+			name: None,
+			r#type: Some(if official { "official" } else { "unofficial" }.into()),
+			created_at: Some(created_at),
+		};
+		let chapters = || {
+			vec![
+				chapter("a", 2.0, false, 5),
+				chapter("b", 2.0, true, 9),
+				chapter("c", 1.0, false, 3),
+				chapter("d", 1.0, false, 1),
+				chapter("e", 0.5, true, 2),
+			]
+		};
+		let ids = |prefer_official| -> Vec<String> {
+			merge_duplicates(chapters(), prefer_official)
+				.into_iter()
+				.map(|c| c.id)
+				.collect()
+		};
+		assert_eq!(ids(true), ["b", "d", "e"]);
+		assert_eq!(ids(false), ["a", "d", "e"]);
 	}
 }

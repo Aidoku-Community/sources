@@ -1,0 +1,38 @@
+[
+	{
+		"type": "group",
+		"footer": "The default content rating applies to the home page, listings and searches that don't have content rating filters.",
+		"items": [
+			{
+				"type": "multi-select",
+				"key": "contentRating",
+				"title": "Default Content Rating",
+				"values": ["safe", "suggestive", "erotica", "pornographic"],
+				"titles": ["Safe", "Suggestive", "Erotica", "Pornographic"],
+				"default": ["safe", "suggestive"],
+				"refreshes": ["content"]
+			}
+		]
+	},
+	{
+		"type": "group",
+		"footer": "Keeps the preferred release of each chapter when both exist, then the earliest upload.",
+		"items": [
+			{
+				"type": "switch",
+				"key": "mergeChapters",
+				"title": "Merge Duplicate Chapters",
+				"default": false,
+				"refreshes": ["content"]
+			},
+			{
+				"type": "switch",
+				"key": "preferOfficial",
+				"title": "Prefer Official Chapters",
+				"default": true,
+				"requires": "mergeChapters",
+				"refreshes": ["content"]
+			}
+		]
+	}
+]
