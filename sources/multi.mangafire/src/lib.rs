@@ -111,6 +111,11 @@ impl Source for MangaFire {
 		for lang in settings::get_languages()? {
 			qs.push(("languages[]".into(), lang.into()));
 		}
+		if !qs.iter().any(|(key, _)| key == "content_ratings[]") {
+			for rating in settings::get_content_ratings()? {
+				qs.push(("content_ratings[]".into(), rating.into()));
+			}
+		}
 		qs.push(("page".into(), page.to_string().into()));
 		qs.push(("limit".into(), "50".into()));
 

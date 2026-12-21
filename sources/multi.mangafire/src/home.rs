@@ -6,7 +6,8 @@ use crate::{
 };
 use aidoku::{
 	Chapter, Home, HomeComponent, HomeLayout, HomePartialResult, Manga, MangaWithChapter, Result,
-	alloc::vec, imports::std::send_partial_result,
+	alloc::{Vec, borrow::Cow, vec},
+	imports::std::send_partial_result,
 };
 
 impl Home for MangaFire {
@@ -27,6 +28,18 @@ impl Home for MangaFire {
 			],
 		}));
 
+		let ratings: Vec<(Cow<'_, str>, Cow<'_, str>)> = settings::get_content_ratings()?
+			.into_iter()
+			.map(|rating| ("content_ratings[]".into(), rating.into()))
+			.collect();
+
+		let mut trending_params = vec![
+			("type".into(), "trending".into()),
+			("days".into(), "1".into()),
+			("limit".into(), "30".into()),
+		];
+		trending_params.extend(ratings.iter().cloned());
+
 		let mut latest_params = vec![
 			("order[chapter_updated_at]".into(), "desc".into()),
 			("hot".into(), "1".into()),
@@ -36,16 +49,10 @@ impl Home for MangaFire {
 		for lang in settings::get_languages()? {
 			latest_params.push(("languages[]".into(), lang.into()));
 		}
+		latest_params.extend(ratings);
 
 		let [trending, latest] = api_get_all::<ApiResponse<ApiManga>, _>([
-			(
-				"/titles/top",
-				&[
-					("type".into(), "trending".into()),
-					("days".into(), "1".into()),
-					("limit".into(), "30".into()),
-				],
-			),
+			("/titles/top", &trending_params),
 			("/titles", &latest_params),
 		])?;
 

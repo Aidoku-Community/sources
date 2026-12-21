@@ -1,0 +1,17 @@
+[
+	{
+		"type": "group",
+		"footer": "The default content rating applies to the home page and searches that don't have content rating filters.",
+		"items": [
+			{
+				"type": "multi-select",
+				"key": "contentRating",
+				"title": "Default Content Rating",
+				"values": ["safe", "suggestive", "erotica", "pornographic"],
+				"titles": ["Safe", "Suggestive", "Erotica", "Pornographic"],
+				"default": ["safe", "suggestive"],
+				"refreshes": ["content"]
+			}
+		]
+	}
+]

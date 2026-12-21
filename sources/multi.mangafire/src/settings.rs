@@ -7,6 +7,7 @@ use aidoku::{
 
 // settings keys
 const LANGUAGES_KEY: &str = "languages";
+const CONTENT_RATING_KEY: &str = "contentRating";
 
 pub fn get_languages() -> Result<Vec<String>> {
 	defaults_get::<Vec<String>>(LANGUAGES_KEY)
@@ -21,4 +22,9 @@ pub fn get_languages() -> Result<Vec<String>> {
 				.collect()
 		})
 		.ok_or(error!("Unable to fetch languages"))
+}
+
+pub fn get_content_ratings() -> Result<Vec<String>> {
+	defaults_get::<Vec<String>>(CONTENT_RATING_KEY)
+		.ok_or(error!("Unable to fetch default content ratings"))
 }
