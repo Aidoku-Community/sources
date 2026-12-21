@@ -1,6 +1,6 @@
 use crate::{
 	VyManga,
-	helpers::{manga_key, parse_html, parse_manga, parse_page, sorted_url},
+	helpers::{parse_html, parse_page, parse_slide, sorted_url},
 	settings,
 };
 use aidoku::{
@@ -50,7 +50,6 @@ impl Home for VyManga {
 			.collect();
 		let mut pages = pages.into_iter();
 
-		// The final layout removes failed-section placeholders.
 		let mut components = Vec::new();
 		if let Some(html) = pages.next().flatten() {
 			// A genre id is "<name>-<number>-<slug>"; some names carry line breaks a slide's text drops.
@@ -68,12 +67,10 @@ impl Home for VyManga {
 				"Popular Manga",
 				HomeComponentValue::BigScroller {
 					entries: html
-						.select(".slick-detail > a")
+						.select("article.hero-slide")
 						.map(|slides| {
 							slides
-								.filter_map(|slide| {
-									parse_manga(manga_key(&slide.attr("href")?)?, &slide).ok()
-								})
+								.filter_map(|slide| parse_slide(&slide))
 								.filter(|manga| !hidden(manga))
 								.collect()
 						})

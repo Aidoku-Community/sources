@@ -46,13 +46,16 @@ impl Source for VyManga {
 						qs.push_encoded("sort_type", Some("asc"));
 					}
 				}
-				FilterValue::Check { id, value } if id == "description" && value == 1 => {
-					qs.push_encoded("check_search_desc", Some("1"));
-				}
+				FilterValue::Check { id, value: 1 } => match id.as_str() {
+					"description" => qs.push_encoded("check_search_desc", Some("1")),
+					"has_chapter" => qs.push_encoded("has_chapter", Some("0")),
+					_ => {}
+				},
 				FilterValue::Text { id, value } if id == "author" => {
 					qs.push("author", Some(&value));
 				}
 				FilterValue::Select { id, value } => match id.as_str() {
+					"title_match" => qs.push_encoded("search_po", Some(&value)),
 					"author_match" => qs.push_encoded("author_po", Some(&value)),
 					"status" => qs.push_encoded("completed", Some(&value)),
 					_ => {}

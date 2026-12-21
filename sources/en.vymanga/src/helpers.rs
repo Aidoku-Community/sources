@@ -1,7 +1,7 @@
 use crate::settings;
 use aidoku::{
 	Chapter, ContentRating, Manga, MangaPageResult, MangaStatus, Result, Viewer,
-	alloc::{String, Vec, format, string::ToString},
+	alloc::{String, Vec, format, string::ToString, vec},
 	helpers::uri::QueryParameters,
 	imports::{
 		html::{Document, Element},
@@ -64,22 +64,25 @@ pub fn get_html(url: &str) -> Result<Document> {
 	parse_html(&Request::get(url)?.send()?)
 }
 
+fn image(img: &Element) -> Option<String> {
+	img.attr("data-src").or_else(|| img.attr("src"))
+}
+
+fn text(element: Option<Element>) -> Option<String> {
+	element?.text().filter(|text| !text.is_empty())
+}
+
 pub fn parse_page(html: &Document) -> MangaPageResult {
 	MangaPageResult {
 		entries: html
-			.select(".comic-item")
+			.select(".comic-card > a")
 			.map(|cards| {
 				cards
 					.filter_map(|card| {
 						Some(Manga {
-							key: manga_key(&card.select_first("a")?.attr("href")?)?,
-							title: card
-								.select_first(".comic-title")?
-								.text()
-								.filter(|title| !title.is_empty())?,
-							cover: card
-								.select_first("img")
-								.and_then(|img| img.attr("data-src")),
+							key: manga_key(&card.attr("href")?)?,
+							title: text(card.select_first("h3"))?,
+							cover: card.select_first("img").and_then(|img| image(&img)),
 							content_rating: if card.select_first(".cover-adult").is_some() {
 								ContentRating::NSFW
 							} else {
@@ -95,84 +98,39 @@ pub fn parse_page(html: &Document) -> MangaPageResult {
 	}
 }
 
-// A series page links each name; a home slide prints them as text joined by " , ".
-fn names(row: &Element) -> Option<Vec<String>> {
-	let listed = row
-		.select("a")
-		.map(|links| links.filter_map(|link| link.text()).collect::<Vec<_>>())
-		.filter(|links| !links.is_empty())
-		.or_else(|| {
-			let text = row.text()?;
-			Some(
-				text.split_once(':')?
-					.1
-					.split(" ,")
-					.map(Into::into)
-					.collect(),
-			)
-		})?;
-	let mut names: Vec<String> = Vec::new();
-	for name in listed {
-		let name = name.trim_matches([' ', ',']);
-		if !name.is_empty() && name != "--" && !names.iter().any(|listed| listed == name) {
-			names.push(name.into());
+fn credits(names: impl Iterator<Item = String>) -> Option<Vec<String>> {
+	let mut credits: Vec<String> = Vec::new();
+	for name in names {
+		// The site prints "--" where a series has no credits
+		if !name.is_empty() && name != "--" && !credits.contains(&name) {
+			credits.push(name);
 		}
 	}
-	(!names.is_empty()).then_some(names)
+	(!credits.is_empty()).then_some(credits)
 }
 
-/// Reads a series from its page or from a home slide, which share their markup.
-pub fn parse_manga(key: String, info: &Element) -> Result<Manga> {
-	let mut manga = Manga {
-		url: Some(manga_url(&key)),
-		key,
-		title: info
-			.select_first("h1.title")
-			.and_then(|title| title.text())
-			.filter(|title| !title.is_empty())
-			.ok_or_else(|| error!("Missing title"))?,
-		cover: info
-			.select_first(".img-manga img")
-			.and_then(|cover| cover.attr("src")),
-		description: info
-			.select_first(".desc, .summary > .content")
-			.and_then(|description| description.text())
-			.filter(|description| !description.is_empty()),
-		..Default::default()
-	};
-	for label in info.select(".pre-title").into_iter().flatten() {
-		let Some(row) = label.parent() else {
-			continue;
-		};
-		match label.text().as_deref() {
-			Some("Authors") => manga.authors = names(&row),
-			Some("Artists") => manga.artists = names(&row),
-			Some("Status") => {
-				let status = row.select_first("span:last-child").and_then(|el| el.text());
-				manga.status = match status.map(|status| status.to_lowercase()).as_deref() {
-					Some("ongoing") => MangaStatus::Ongoing,
-					Some("completed") => MangaStatus::Completed,
-					_ => MangaStatus::Unknown,
-				};
-			}
-			Some("Genres") => {
-				manga.tags = row
-					.select(".label-badge")
-					.map(|tags| tags.filter_map(|tag| tag.text()).collect::<Vec<_>>())
-					.filter(|tags| !tags.is_empty());
-			}
-			_ => {}
-		}
-	}
+fn genres(names: impl Iterator<Item = String>) -> Option<Vec<String>> {
+	let mut genres: Vec<String> = names.collect();
+	genres.sort_unstable();
+	genres.dedup();
+	(!genres.is_empty()).then_some(genres)
+}
 
+fn status(text: Option<String>) -> Option<MangaStatus> {
+	match text?.to_lowercase().as_str() {
+		"ongoing" => Some(MangaStatus::Ongoing),
+		"completed" => Some(MangaStatus::Completed),
+		_ => None,
+	}
+}
+
+fn classify(manga: &mut Manga) {
 	let tags = manga.tags.as_deref().unwrap_or_default();
 	let tagged = |names: &[&str]| {
 		tags.iter()
 			.any(|tag| names.iter().any(|name| tag.eq_ignore_ascii_case(name)))
 	};
-	manga.content_rating = if info.select_first(".img-manga .cover-adult").is_some()
-		|| tagged(&["Erotica", "Pornographic", "R-18", "Smut"])
-	{
+	manga.content_rating = if tagged(&["Erotica", "Pornographic", "R-18", "Smut"]) {
 		ContentRating::NSFW
 	} else if tagged(&["Ecchi", "Mature"]) {
 		ContentRating::Suggestive
@@ -186,7 +144,78 @@ pub fn parse_manga(key: String, info: &Element) -> Result<Manga> {
 	} else {
 		Viewer::Unknown
 	};
+}
+
+pub fn parse_manga(key: String, info: &Element) -> Result<Manga> {
+	let mut manga = Manga {
+		url: Some(manga_url(&key)),
+		key,
+		title: text(info.select_first("h1")).ok_or_else(|| error!("Missing title"))?,
+		cover: info
+			.select_first("img.manga-cover-main")
+			.and_then(|cover| cover.attr("src")),
+		description: text(info.select_first(".summary > .content")),
+		status: info
+			.select(".v2-hero-head span span")
+			.and_then(|mut badges| badges.find_map(|badge| status(badge.text())))
+			.unwrap_or_default(),
+		..Default::default()
+	};
+	if let (Some(labels), Some(rows)) = (info.select("dt"), info.select("dd")) {
+		for (label, row) in labels.zip(rows) {
+			let Some(links) = row.select("a") else {
+				continue;
+			};
+			let links = links.filter_map(|link| link.text());
+			match label.text().as_deref() {
+				Some("Authors") => manga.authors = credits(links),
+				Some("Artists") => manga.artists = credits(links),
+				Some("Genres") => manga.tags = genres(links),
+				_ => {}
+			}
+		}
+	}
+	classify(&mut manga);
 	Ok(manga)
+}
+
+pub fn parse_slide(slide: &Element) -> Option<Manga> {
+	let link = slide.select_first("a")?;
+	let key = manga_key(&link.attr("href")?)?;
+	let mut manga = Manga {
+		url: Some(manga_url(&key)),
+		key,
+		title: text(slide.select_first("p > a"))?,
+		cover: link.select_first("img").and_then(|img| image(&img)),
+		description: text(slide.select_first(".v2-desc")),
+		tags: slide
+			.select("ul + div > span")
+			.and_then(|tags| genres(tags.filter_map(|tag| tag.text()))),
+		..Default::default()
+	};
+	classify(&mut manga);
+	let mut pills = Vec::new();
+	for stat in slide.select("li").into_iter().flatten() {
+		if stat.select_first(".fa-star").is_some() {
+			let rating = stat.text().unwrap_or_default();
+			if let Some((score, votes)) = rating.split_once("/10")
+				&& votes.trim_matches([' ', '(', ')']) != "0"
+			{
+				pills.push(format!("★ {score}"));
+			}
+		} else if stat.select_first(".fa-eye").is_some() {
+			pills.extend(stat.text().map(|views| format!("{views} views")));
+		} else if stat.select_first(".fa-user-edit").is_some() {
+			manga.authors = stat
+				.untrimmed_text()
+				.and_then(|authors| credits(authors.split(",  ").map(|name| name.trim().into())));
+		} else if let Some(status) = status(stat.text()) {
+			manga.status = status;
+		}
+	}
+	pills.extend(manga.tags.take().into_iter().flatten());
+	manga.tags = (!pills.is_empty()).then_some(pills);
+	Some(manga)
 }
 
 fn take_number(text: &mut &str, label: &str) -> Option<f32> {
@@ -219,7 +248,14 @@ pub fn parse_chapters(html: &Document) -> Vec<Chapter> {
 		.select(".list-chapter")
 		.map(|links| {
 			links
-				.filter_map(|link| Some((link.select_first("span")?.text()?, link)))
+				.filter_map(|link| {
+					let name = text(link.select_first(".v2-ch-name"))?;
+					let name = match text(link.select_first(".v2-ch-vol")) {
+						Some(volume) => format!("{volume} {name}"),
+						None => name,
+					};
+					Some((name, link))
+				})
 				.collect()
 		})
 		.unwrap_or_default();
@@ -227,8 +263,9 @@ pub fn parse_chapters(html: &Document) -> Vec<Chapter> {
 		.iter()
 		.enumerate()
 		.map(|(index, (name, link))| {
-			// The site gives chapters no id and encrypts each link anew on every load, so
-			// the name is the key, counted from the oldest when a name repeats.
+			// Chapter ids repeat ("chapter-0", "chapter-false") and each link is encrypted
+			// anew on every load, so the name is the key, counted from the oldest when a
+			// name repeats.
 			let repeats = links[index + 1..]
 				.iter()
 				.filter(|(other, _)| other == name)
@@ -236,22 +273,19 @@ pub fn parse_chapters(html: &Document) -> Vec<Chapter> {
 			let mut title = name.as_str();
 			let volume_number = take_number(&mut title, "Vol.");
 			let chapter_number = take_number(&mut title, "Chapter ");
-			let repeats_number = title
-				.strip_prefix("Ch ")
-				.and_then(|number| number.parse::<f32>().ok())
-				.is_some_and(|number| Some(number) == chapter_number);
 			Chapter {
 				key: if repeats == 0 {
 					name.clone()
 				} else {
 					format!("{name}#{}", repeats + 1)
 				},
-				title: (!title.is_empty() && !repeats_number).then(|| title.into()),
+				title: (!title.is_empty()).then(|| title.into()),
+				scanlators: link.attr("title").and_then(|title| {
+					Some(vec![title.strip_prefix("Uploaded by ")?.trim().into()])
+				}),
 				chapter_number,
 				volume_number,
-				date_uploaded: link
-					.select_first("p")
-					.and_then(|date| date.text())
+				date_uploaded: text(link.select_first(".v2-ch-date"))
 					.and_then(|date| parse_chapter_date(&date)),
 				url: link.attr("href"),
 				..Default::default()
