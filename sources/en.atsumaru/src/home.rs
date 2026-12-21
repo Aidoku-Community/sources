@@ -20,7 +20,7 @@ const POPULAR: &str = "popular";
 const NOVELS: &str = "novels";
 const SPOTLIGHT: &str = "genreSpotlight";
 
-const SECTIONS: [(&str, &str); 14] = [
+const SECTIONS: [(&str, &str); 15] = [
 	(POPULAR, "Popular"),
 	("hotUpdates", "Hot Updates"),
 	("recentlyUpdated", "Recently Updated"),
@@ -34,6 +34,7 @@ const SECTIONS: [(&str, &str); 14] = [
 	("recentlyAdded", "Recently Added"),
 	("hiddenGems", "Hidden Gems"),
 	("bingeWorthy", "Binge-Worthy"),
+	("oneSitting", "Read in One Sitting"),
 	("mostPolarizing", "Most Polarizing"),
 ];
 

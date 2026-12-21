@@ -32,7 +32,7 @@ const SORTS: [&str; 6] = [
 	"releaseDate",
 	"mbRating",
 ];
-const FEEDS: [&str; 9] = [
+const FEEDS: [&str; 10] = [
 	"hotUpdates",
 	"recentlyUpdated",
 	"rising",
@@ -40,6 +40,7 @@ const FEEDS: [&str; 9] = [
 	"mostBookmarked",
 	"mostTalkedAbout",
 	"bingeWorthy",
+	"oneSitting",
 	"mostPolarizing",
 	"hiddenGems",
 ];
@@ -160,7 +161,7 @@ impl SearchParams {
 			"genreSpotlight" => query.push("genre", Some(spotlight_genre())),
 			"popular" | "mostBookmarked" | "mostTalkedAbout" | "hotUpdates" | "recentlyUpdated"
 			| "rising" | "hotArrivals" | "recentlyAdded" | "topRated" | "hiddenGems"
-			| "bingeWorthy" | "mostPolarizing" => {}
+			| "bingeWorthy" | "oneSitting" | "mostPolarizing" => {}
 			_ => bail!("Unknown listing"),
 		}
 		if let Some(timeframe) = timeframe {
