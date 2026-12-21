@@ -63,11 +63,17 @@ fn static_path(path: &str) -> &str {
 	path.strip_prefix("static/").unwrap_or(path)
 }
 
-// Every cover size has a webp copy beside the avif one.
+// Only the large cover size has a webp copy beside the avif one.
 pub fn cover_url(path: &str) -> String {
 	let path = static_path(path);
 	match path.strip_suffix(".avif") {
-		Some(stem) => format!("{CDN_URL}/{stem}.webp"),
+		Some(stem) => {
+			let base = stem
+				.rsplit_once('-')
+				.filter(|(_, size)| !size.contains('/'))
+				.map_or(stem, |(base, _)| base);
+			format!("{CDN_URL}/{base}-large.webp")
+		}
 		None => format!("{CDN_URL}/{path}"),
 	}
 }

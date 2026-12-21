@@ -26,7 +26,6 @@ pub struct FeedItem {
 	title: String,
 	image: Option<String>,
 	medium_image: Option<String>,
-	large_image: Option<String>,
 	#[serde(default)]
 	is_adult: bool,
 	#[serde(rename = "type")]
@@ -53,9 +52,8 @@ impl FeedItem {
 		}
 	}
 
-	pub fn into_featured(mut self, label_novels: bool, document: Option<SearchDocument>) -> Manga {
+	pub fn into_featured(self, label_novels: bool, document: Option<SearchDocument>) -> Manga {
 		let viewer = viewer(self.kind.as_deref(), self.medium.as_deref());
-		self.medium_image = self.large_image.take().or(self.medium_image);
 		let manga = self.into_manga(label_novels);
 		let Some(mut document) = document else {
 			return Manga { viewer, ..manga };
