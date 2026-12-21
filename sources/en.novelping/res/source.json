@@ -1,0 +1,31 @@
+{
+	"info": {
+		"id": "en.novelping",
+		"name": "NovelPing",
+		"version": 1,
+		"url": "https://novelping.com",
+		"contentRating": 1,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	},
+	"listings": [
+		{
+			"id": "sort/updates",
+			"name": "Latest Novel Updates"
+		},
+		{
+			"id": "sort/hot",
+			"name": "Trending Novels"
+		},
+		{
+			"id": "sort/complete",
+			"name": "Completed Novels"
+		},
+		{
+			"id": "sort/popular",
+			"name": "Popular Novels"
+		}
+	]
+}
