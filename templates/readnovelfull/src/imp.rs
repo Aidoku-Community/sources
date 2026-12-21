@@ -1,7 +1,8 @@
 use crate::{
 	Chapters, Params, Search,
 	helpers::{
-		cards, chapter_url, chapters, details, has_next_page, html, link_keys, list_url, novel_page,
+		cards, chapter_url, chapters, details, has_next_page, html, link_keys, list_url,
+		novel_page, push_filters,
 	},
 	home, markdown,
 };
@@ -13,59 +14,6 @@ use aidoku::{
 	imports::std::send_partial_result,
 	prelude::*,
 };
-
-// Filter ids are the site's own parameters: an exclusion goes in `{id}_exclude`, and a range's id
-// names its lower and upper parameters as `from,to`.
-fn push_filters<'a>(
-	query: &mut QueryParameters,
-	filters: &'a [FilterValue],
-	sorts: &[&str],
-) -> Vec<&'a str> {
-	let mut set = Vec::new();
-	for filter in filters {
-		match filter {
-			FilterValue::Sort { id, index, .. } => {
-				if let Some(sort) = usize::try_from(*index).ok().and_then(|i| sorts.get(i)) {
-					query.push_encoded(id, Some(sort));
-					set.push(id.as_str());
-				}
-			}
-			FilterValue::Select { id, value } if !value.is_empty() => {
-				query.push_encoded(id, Some(value));
-				set.push(id.as_str());
-			}
-			FilterValue::Text { id, value } if !value.is_empty() => {
-				query.push(id, Some(value));
-				set.push(id.as_str());
-			}
-			FilterValue::Range { id, from, to } => {
-				let Some((from_id, to_id)) = id.split_once(',') else {
-					continue;
-				};
-				for (name, bound) in [(from_id, from), (to_id, to)] {
-					if let Some(bound) = bound {
-						query.push_encoded(name, Some(&(*bound as i64).to_string()));
-						set.push(name);
-					}
-				}
-			}
-			FilterValue::MultiSelect {
-				id,
-				included,
-				excluded,
-			} => {
-				for value in included {
-					query.push(id, Some(value));
-				}
-				for value in excluded {
-					query.push(&format!("{id}_exclude"), Some(value));
-				}
-			}
-			_ => {}
-		}
-	}
-	set
-}
 
 pub trait Impl {
 	/// The site's value for each option of the sort filter, in order.
