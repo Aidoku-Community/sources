@@ -85,7 +85,7 @@ query($search: TagSearchInput, $limit: Int) {
 pub const PAGES_QUERY: &str = r#"
 query($mangaId: String!, $translationType: VaildTranslationTypeMangaEnumType!, $chapterString: String!, $limit: Int!) {
   chaptersForRead(mangaId: $mangaId, translationType: $translationType, chapterString: $chapterString, limit: $limit) {
-    edges { pictureUrlHead pictureUrls }
+    edges { streamerId pictureUrlHead pictureUrls }
   }
 }
 "#;

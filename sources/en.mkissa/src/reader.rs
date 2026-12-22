@@ -287,31 +287,44 @@ pub struct Reader {
 	opened: Vec<String>,
 }
 
-// `None` when the API wants a human check first
+// `None` when the API still wants a human check after the retries
 fn api_pages(manga_id: &str, chapter: &str) -> Result<Option<ChapterPages>> {
-	let response = graphql::request(
-		PAGES_QUERY,
-		json!({
-			"mangaId": manga_id,
-			"translationType": "sub",
-			"chapterString": chapter,
-			"limit": 10,
-		}),
-	)?
-	.send()?;
-	let parsed: GraphQLResponse<PagesData> = response.get_json_owned()?;
-	let errors = parsed.errors.unwrap_or_default();
-	if errors.iter().any(|error| error.message == "NEED_CAPTCHA") {
-		return Ok(None);
+	let variables = json!({
+		"mangaId": manga_id,
+		"translationType": "sub",
+		"chapterString": chapter,
+		"limit": 10,
+	});
+	let mut attempts = 5;
+	loop {
+		let response = graphql::request(PAGES_QUERY, variables.clone())?.send()?;
+		let parsed: GraphQLResponse<PagesData> = response.get_json_owned()?;
+		let Some(error) = parsed.errors.and_then(|errors| errors.into_iter().next()) else {
+			return parsed
+				.data
+				.and_then(|data| data.chapters_for_read)
+				.map(Some)
+				.ok_or(error!("MKissa returned no pages"));
+		};
+		// Quick reads draw a captcha or "try again in N seconds", both gone a moment later
+		let captcha = error.message == "NEED_CAPTCHA";
+		let wait = if captcha {
+			Some(2)
+		} else {
+			error.message.split("again in ").nth(1).map(|rest| {
+				rest.split(' ')
+					.next()
+					.and_then(|seconds| seconds.parse().ok())
+					.unwrap_or(1)
+			})
+		};
+		attempts -= 1;
+		match wait {
+			Some(wait) if attempts > 0 => sleep(wait),
+			_ if captcha => return Ok(None),
+			_ => bail!("MKissa: {}", error.message),
+		}
 	}
-	if let Some(error) = errors.into_iter().next() {
-		bail!("MKissa: {}", error.message);
-	}
-	parsed
-		.data
-		.and_then(|data| data.chapters_for_read)
-		.map(Some)
-		.ok_or(error!("MKissa returned no pages"))
 }
 
 impl Reader {
