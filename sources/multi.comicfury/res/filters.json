@@ -1,0 +1,77 @@
+[
+	{
+		"type": "sort",
+		"title": "Sort",
+		"canAscend": false,
+		"options": ["Relevance", "Popularity", "Last Update"]
+	},
+	{
+		"type": "select",
+		"id": "lastupdate",
+		"title": "Last Updated",
+		"options": ["All Time", "This Week", "This Month", "This Year", "Completed Only"],
+		"ids": ["0", "1", "2", "3", "4"]
+	},
+	{
+		"type": "multi-select",
+		"id": "tags",
+		"title": "Popular Tags",
+		"isGenre": true,
+		"options": [
+			"Comedy",
+			"Fantasy",
+			"Action",
+			"Adventure",
+			"Gag-a-Day",
+			"Drama",
+			"Science Fiction",
+			"Fan Fiction",
+			"Horror",
+			"Animal",
+			"Supernatural",
+			"Romance",
+			"Furry/Anthro",
+			"Cats",
+			"Surreal",
+			"Real Life",
+			"Magic",
+			"Mystery",
+			"LGBTQ+",
+			"Pokémon"
+		]
+	},
+	{
+		"type": "text",
+		"id": "other_tags",
+		"title": "Other Tags",
+		"placeholder": "Tags, separated by commas"
+	},
+	{
+		"type": "select",
+		"id": "fv",
+		"title": "Violence",
+		"options": ["Any", "Up to Violent Content", "None / Minimal"],
+		"ids": ["2", "1", "0"]
+	},
+	{
+		"type": "select",
+		"id": "fn",
+		"title": "Frontal Nudity",
+		"options": ["Any", "Up to Occasional", "None"],
+		"ids": ["2", "1", "0"]
+	},
+	{
+		"type": "select",
+		"id": "fl",
+		"title": "Strong Language",
+		"options": ["Any", "Up to Occasional", "None"],
+		"ids": ["2", "1", "0"]
+	},
+	{
+		"type": "select",
+		"id": "fs",
+		"title": "Sexual Content",
+		"options": ["Any", "Up to Sexual Situations", "None"],
+		"ids": ["2", "1", "0"]
+	}
+]
