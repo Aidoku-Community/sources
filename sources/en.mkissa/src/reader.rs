@@ -1,6 +1,6 @@
 use crate::{
 	graphql::{self, PAGES_QUERY},
-	helpers::{manga_url, parse_page_urls},
+	helpers::parse_page_urls,
 	models::*,
 	settings,
 };
@@ -250,10 +250,12 @@ fn capture_script(chapter_path: &str, chapter: &str, pinned_key: Option<&str>) -
 	)
 }
 
-// Polls once a second; an eval that fails while the page is busy is skipped
+// Polls once a second, not counting the site's check; an eval that fails while the page is busy is
+// skipped
 fn wait_for_pages(web_view: &WebView, seconds: usize) -> Result<Option<String>> {
+	let mut waited = 0;
 	let mut challenged = 0;
-	for _ in 0..seconds {
+	while waited < seconds {
 		match web_view.eval(&format!(
 			"(() => {{
 				const state = window['{RESULT_TOKEN}'];
@@ -263,24 +265,27 @@ fn wait_for_pages(web_view: &WebView, seconds: usize) -> Result<Option<String>> 
 				return challenge ? '{CHALLENGE_TOKEN}' : '{WAIT_TOKEN}';
 			}})()"
 		)) {
-			// The check can flash while the page loads, so only five polls in a row count
+			// The site's check usually clears by itself, but can take several seconds
 			Ok(value) if value == CHALLENGE_TOKEN => {
 				challenged += 1;
-				if challenged >= 5 {
+				if challenged >= 20 {
 					bail!(
 						"Pass the site's check under Pass Human Check in MKissa's settings, then retry"
 					);
 				}
 			}
 			Ok(value) if value != WAIT_TOKEN && !value.is_empty() => return Ok(Some(value)),
-			_ => challenged = 0,
+			_ => {
+				waited += 1;
+				challenged = 0;
+			}
 		}
 		sleep(1);
 	}
 	Ok(None)
 }
 
-// Keeps the last series page loaded, so later chapters route inside it instead of reloading
+// Keeps the last page loaded, so later chapters route inside it instead of reloading
 #[derive(Default)]
 pub struct Reader {
 	web_view: Option<WebView>,
@@ -366,8 +371,9 @@ impl Reader {
 			Some(found) => found,
 			None => {
 				self.opened.clear();
-				let web_view = load_chapter(manga_id, &chapter_path, chapter)?;
-				let result = wait_for_pages(&web_view, 30)?
+				let web_view = load_chapter(&chapter_path, chapter)?;
+				// The site can take 20 seconds to answer when the web view loads it
+				let result = wait_for_pages(&web_view, 45)?
 					.ok_or(error!("The reader did not produce any pages"))?;
 				(web_view, result)
 			}
@@ -378,23 +384,20 @@ impl Reader {
 	}
 }
 
-fn load_chapter(manga_id: &str, chapter_path: &str, chapter: &str) -> Result<WebView> {
-	let manga_url = manga_url(manga_id);
+fn load_chapter(chapter_path: &str, chapter: &str) -> Result<WebView> {
+	// Cloudflare keeps a copy of this page, so it loads when the site's server is down
+	let page_url = format!("{BASE_URL}/manga");
 
-	// A plain request lets the app clear Cloudflare and keep its cookie
-	let response = Request::get(&manga_url)?
+	// A plain request lets the app clear Cloudflare; the web view tries for itself if it fails
+	let response = Request::get(&page_url)?
 		.header("Referer", &format!("{BASE_URL}/"))
 		.header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
-		.send()?;
-	let status = response.status_code();
-	if status >= 400 {
-		if response.get_header("cf-mitigated").as_deref() == Some("challenge") {
-			bail!("The reader returned HTTP {status}. Complete the Cloudflare check and retry");
-		}
-		bail!("The reader returned HTTP {status}");
-	}
-	let html = response.get_string()?;
-	let parser_key = pinned_parser_key(&html);
+		.timeout(30.0)
+		.send()
+		.ok()
+		.filter(|response| response.status_code() < 400);
+	let html = response.and_then(|response| response.get_string().ok());
+	let parser_key = html.as_deref().and_then(pinned_parser_key);
 
 	// The chapter route only answers a navigation from inside the site
 	let web_view = WebView::new();
@@ -405,6 +408,9 @@ fn load_chapter(manga_id: &str, chapter_path: &str, chapter: &str) -> Result<Web
 	user_script.for_main_frame_only = true;
 	web_view.add_user_script(user_script)?;
 	// The blocking load never returns if the navigation fails; the poll has a deadline
-	web_view.load_html(&html, Some(&manga_url))?;
+	match html {
+		Some(html) => web_view.load_html(&html, Some(&page_url))?,
+		None => web_view.load(Request::get(&page_url)?)?,
+	}
 	Ok(web_view)
 }
