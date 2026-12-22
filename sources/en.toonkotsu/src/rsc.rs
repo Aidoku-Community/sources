@@ -12,7 +12,9 @@ pub fn request(path: &str) -> Result<Request> {
 	let separator = if path.contains('?') { '&' } else { '?' };
 	Ok(Request::get(format!("{BASE_URL}{path}{separator}_rsc"))?
 		.header("RSC", "1")
-		.header("Referer", &format!("{BASE_URL}/")))
+		.header("Referer", &format!("{BASE_URL}/"))
+		// Without it the site answers a script that sets it and reloads.
+		.header("Cookie", "tkv=1"))
 }
 
 /// The payload streams one `id:json` row per line; text rows aren't JSON and are passed over.
