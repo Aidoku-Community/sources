@@ -1,4 +1,5 @@
 use crate::{
+	graphql::{self, PAGES_QUERY},
 	helpers::{manga_url, parse_page_urls},
 	models::*,
 	settings,
@@ -13,6 +14,7 @@ use aidoku::{
 	},
 	prelude::*,
 };
+use serde_json::json;
 
 const RESULT_TOKEN: &str = "__AIDOKU_MKISSA_PAGES__";
 const WAIT_TOKEN: &str = "__AIDOKU_MKISSA_WAIT__";
@@ -285,8 +287,52 @@ pub struct Reader {
 	opened: Vec<String>,
 }
 
+// `None` when the API wants a human check first
+fn api_pages(manga_id: &str, chapter: &str) -> Result<Option<ChapterPages>> {
+	let response = graphql::request(
+		PAGES_QUERY,
+		json!({
+			"mangaId": manga_id,
+			"translationType": "sub",
+			"chapterString": chapter,
+			"limit": 10,
+		}),
+	)?
+	.send()?;
+	let parsed: GraphQLResponse<PagesData> = response.get_json_owned()?;
+	let errors = parsed.errors.unwrap_or_default();
+	if errors.iter().any(|error| error.message == "NEED_CAPTCHA") {
+		return Ok(None);
+	}
+	if let Some(error) = errors.into_iter().next() {
+		bail!("MKissa: {}", error.message);
+	}
+	parsed
+		.data
+		.and_then(|data| data.chapters_for_read)
+		.map(Some)
+		.ok_or(error!("MKissa returned no pages"))
+}
+
 impl Reader {
 	pub fn page_urls(&mut self, manga_id: &str, chapter: &str) -> Result<Vec<String>> {
+		let pages = match api_pages(manga_id, chapter)? {
+			Some(pages) => pages,
+			None => {
+				// The page hands back the text it parsed, not a response body
+				let payload: ReaderPayload =
+					serde_json::from_str(&self.web_pages(manga_id, chapter)?)?;
+				payload
+					.chapter_pages
+					.or_else(|| payload.data.and_then(|data| data.chapter_pages))
+					.ok_or(error!("The reader did not produce any pages"))?
+			}
+		};
+		parse_page_urls(&pages, &settings::image_quality())
+	}
+
+	// The site's own page answers the human check, which the API alone can't
+	fn web_pages(&mut self, manga_id: &str, chapter: &str) -> Result<String> {
 		let chapter_path = format!("/manga/{manga_id}/chapter-{chapter}-sub");
 
 		// The site answers a chapter the page already showed from its own cache, which parses nothing
@@ -315,14 +361,7 @@ impl Reader {
 		};
 		self.web_view = Some(web_view);
 		self.opened.push(chapter_path);
-
-		// The page hands back the text it parsed, not a response body
-		let payload: ReaderPayload = serde_json::from_str(&result)?;
-		let pages = payload
-			.chapter_pages
-			.or_else(|| payload.data.and_then(|data| data.chapter_pages))
-			.ok_or(error!("The reader did not produce any pages"))?;
-		parse_page_urls(&pages, &settings::image_quality())
+		Ok(result)
 	}
 }
 

@@ -269,6 +269,12 @@ pub struct ChapterPages {
 	pub edges: Vec<ChapterPageEdge>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PagesData {
+	pub chapters_for_read: Option<ChapterPages>,
+}
+
 // The reader's payload, captured with or without its GraphQL `data` wrapper
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
