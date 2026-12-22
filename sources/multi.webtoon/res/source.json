@@ -2,7 +2,7 @@
 	"info": {
 		"id": "multi.webtoon",
 		"name": "WEBTOON",
-		"version": 5,
+		"version": 6,
 		"urls": [
 			"https://www.webtoons.com",
 			"https://m.webtoons.com"

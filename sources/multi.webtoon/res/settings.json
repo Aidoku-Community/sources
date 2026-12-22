@@ -16,7 +16,7 @@
 				"title": "Show Canvas Series",
 				"subtitle": "Canvas series are published by independent creators",
 				"default": true,
-				"refreshes": ["listings"]
+				"refreshes": ["content", "listings"]
 			}
 		]
 	}
