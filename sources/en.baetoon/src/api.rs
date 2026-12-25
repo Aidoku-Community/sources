@@ -1,5 +1,5 @@
 use crate::{
-	models::{ApiResponse, Detail, Reader, Title},
+	models::{ApiResponse, Detail, Reader, Title, id},
 	settings,
 };
 use aidoku::{
@@ -30,11 +30,14 @@ pub enum Path<'a> {
 pub fn parse_path(url: &str) -> Option<Path<'_>> {
 	let path = url.strip_prefix(BASE_URL)?.split(['?', '#']).next()?;
 	let path = path.trim_end_matches('/');
-	if let Some(key) = path.strip_prefix("/title-detail/") {
-		(!key.is_empty() && !key.contains('/')).then_some(Path::Series(key))
-	} else {
-		let id = path.strip_prefix("/chapter-detail/")?;
-		(!id.is_empty() && !id.contains('/')).then_some(Path::Chapter(id))
+	let (series, segment) = path.strip_prefix('/')?.split_once('/')?;
+	if segment.contains('/') {
+		return None;
+	}
+	match series {
+		"title-detail" => id(segment).map(Path::Series),
+		"chapter-detail" => id(segment).map(Path::Chapter),
+		_ => None,
 	}
 }
 

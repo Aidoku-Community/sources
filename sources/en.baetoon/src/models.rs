@@ -40,8 +40,7 @@ pub struct SidebarHot {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Title {
-	#[serde(alias = "href")]
-	series_href: Option<String>,
+	id: Option<String>,
 	title: Option<String>,
 	cover: Option<String>,
 	#[serde(default)]
@@ -139,15 +138,18 @@ fn date(value: &str) -> Option<i64> {
 	parse_date_with_options(value, "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "en_US_POSIX", "UTC")
 }
 
-pub fn key(href: &str) -> Option<&str> {
-	href.rsplit('/').next().filter(|key| !key.is_empty())
+// Series paths end in `<slug>-<id>` and chapter paths in the id alone.
+pub fn id(path: &str) -> Option<&str> {
+	path.rsplit(['/', '-']).next().filter(|id| !id.is_empty())
 }
 
-// Missing credits arrive as `"Korean Creator"`, and credits can repeat across roles.
+// Missing credits arrive as placeholders, and credits can repeat across roles.
 fn names(value: Option<String>) -> Option<Vec<String>> {
 	let mut out: Vec<String> = Vec::new();
 	for name in value?.split(',').map(str::trim) {
-		if !name.is_empty() && name != "Korean Creator" && !out.iter().any(|known| known == name) {
+		if !matches!(name, "" | "Korean Creator" | "Korean Studio")
+			&& !out.iter().any(|known| known == name)
+		{
 			out.push(name.into());
 		}
 	}
@@ -192,7 +194,7 @@ impl Title {
 
 	pub fn into_latest(mut self) -> Option<MangaWithChapter> {
 		let chapter = Chapter {
-			key: key(&self.chapter_href.take()?)?.into(),
+			key: id(&self.chapter_href.take()?)?.into(),
 			chapter_number: self.latest_chapter_num,
 			date_uploaded: self.updated_at.take().as_deref().and_then(date),
 			..Default::default()
@@ -209,14 +211,14 @@ impl TryFrom<Title> for Manga {
 
 	fn try_from(title: Title) -> Result<Self> {
 		let (Some(key), Some(name)) = (
-			title.series_href.as_deref().and_then(key),
+			title.id.filter(|id| !id.is_empty()),
 			title.title.filter(|name| !name.trim().is_empty()),
 		) else {
 			bail!("Series has no key or title");
 		};
 		let content_rating = rating(false, &title.tags, false);
 		Ok(Manga {
-			key: key.into(),
+			key,
 			title: name,
 			cover: title.cover,
 			status: status(title.status.as_deref()),
@@ -232,10 +234,12 @@ impl From<Detail> for Manga {
 		tags.sort_unstable();
 		tags.dedup();
 		let content_rating = rating(detail.adult_content, &tags, true);
-		let key = format!("{}-{}", detail.slug, detail.id);
 		Manga {
-			url: Some(format!("{BASE_URL}/title-detail/{key}")),
-			key,
+			url: Some(format!(
+				"{BASE_URL}/title-detail/{}-{}",
+				detail.slug, detail.id
+			)),
+			key: detail.id,
 			title: detail.title,
 			cover: detail.cover_normal,
 			authors: names(detail.author),

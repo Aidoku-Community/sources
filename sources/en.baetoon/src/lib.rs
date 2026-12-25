@@ -12,7 +12,7 @@ use aidoku::{
 	prelude::*,
 };
 use api::{BASE_URL, Path, SORTS, SearchParams, detail, parse_path, reader};
-use models::{chapter_list, key};
+use models::{chapter_list, id};
 
 struct BaeToon;
 
@@ -133,11 +133,11 @@ impl DeepLinkHandler for BaeToon {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
 		Ok(match parse_path(&url) {
 			Some(Path::Series(key)) => Some(DeepLinkResult::Manga { key: key.into() }),
-			Some(Path::Chapter(id)) => {
-				let reader = reader(id)?;
-				key(&reader.series_href).map(|manga_key| DeepLinkResult::Chapter {
+			Some(Path::Chapter(key)) => {
+				let reader = reader(key)?;
+				id(&reader.series_href).map(|manga_key| DeepLinkResult::Chapter {
 					manga_key: manga_key.into(),
-					key: id.into(),
+					key: key.into(),
 				})
 			}
 			None => None,
