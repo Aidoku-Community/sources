@@ -4,7 +4,7 @@ use aidoku::{
 	alloc::{String, Vec, format, vec},
 	bail,
 	helpers::uri::encode_uri_component,
-	imports::{net::Request, std::send_partial_result},
+	imports::{html::Document, net::Request, std::send_partial_result},
 };
 use hashbrown::HashSet;
 use serde::Deserialize;
@@ -47,13 +47,24 @@ pub fn parse_search_manga_list(
 		let trimmed = q.trim();
 		if !trimmed.is_empty() {
 			let encoded = encode_uri_component(trimmed);
-			let search_path = if get_canvas_series() {
-				"search"
-			} else {
-				"search/originals"
-			};
-			let url = format!("{base_url}/{search_path}?keyword={encoded}&page={page}");
-			return parse_search_results(&url);
+			let search_url =
+				|tab: &str| format!("{base_url}/search/{tab}?keyword={encoded}&page={page}");
+			let mut requests = vec![request(&search_url("originals"), false)?];
+			if get_canvas_series() {
+				// the site combines search page cuts canvas results short
+				requests.push(request(&search_url("canvas"), false)?);
+			}
+			let mut result = MangaPageResult::default();
+			for (tab, response) in Request::send_all(requests).into_iter().enumerate() {
+				let found = parse_search_results(response?.get_html()?);
+				result.has_next_page |= found.has_next_page;
+				// alternate the tabs so canvas matches aren't buried below originals
+				for (i, manga) in found.entries.into_iter().enumerate() {
+					let index = (i * (tab + 1) + tab).min(result.entries.len());
+					result.entries.insert(index, manga);
+				}
+			}
+			return Ok(result);
 		}
 	}
 
@@ -86,8 +97,7 @@ pub fn parse_search_manga_list(
 }
 
 /// Parses manga cards from search results with pagination.
-fn parse_search_results(url: &str) -> Result<MangaPageResult> {
-	let html = request(url, false)?.html()?;
+fn parse_search_results(html: Document) -> MangaPageResult {
 	let mut entries = Vec::new();
 	let mut seen = HashSet::new();
 
@@ -123,11 +133,13 @@ fn parse_search_results(url: &str) -> Result<MangaPageResult> {
 		}
 	}
 
-	let has_next_page = !entries.is_empty() && entries.len() >= 12;
-	Ok(MangaPageResult {
+	let has_next_page = html
+		.select_first(".pagination[aria-current=true] + a, .next[data-url-to]")
+		.is_some();
+	MangaPageResult {
 		entries,
 		has_next_page,
-	})
+	}
 }
 
 /// Handles all listings registered in source.json and DynamicListings.
