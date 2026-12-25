@@ -260,6 +260,7 @@ impl PictureUrl {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChapterPageEdge {
+	pub streamer_id: Option<String>,
 	pub picture_url_head: Option<String>,
 	pub picture_urls: Option<Vec<PictureUrl>>,
 }
@@ -267,6 +268,12 @@ pub struct ChapterPageEdge {
 #[derive(Deserialize)]
 pub struct ChapterPages {
 	pub edges: Vec<ChapterPageEdge>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PagesData {
+	pub chapters_for_read: Option<ChapterPages>,
 }
 
 // The reader's payload, captured with or without its GraphQL `data` wrapper

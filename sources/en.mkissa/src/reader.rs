@@ -1,5 +1,6 @@
 use crate::{
-	helpers::{manga_url, parse_page_urls},
+	graphql::{self, PAGES_QUERY},
+	helpers::parse_page_urls,
 	models::*,
 	settings,
 };
@@ -13,6 +14,7 @@ use aidoku::{
 	},
 	prelude::*,
 };
+use serde_json::json;
 
 const RESULT_TOKEN: &str = "__AIDOKU_MKISSA_PAGES__";
 const WAIT_TOKEN: &str = "__AIDOKU_MKISSA_WAIT__";
@@ -248,10 +250,12 @@ fn capture_script(chapter_path: &str, chapter: &str, pinned_key: Option<&str>) -
 	)
 }
 
-// Polls once a second; an eval that fails while the page is busy is skipped
+// Polls once a second, not counting the site's check; an eval that fails while the page is busy is
+// skipped
 fn wait_for_pages(web_view: &WebView, seconds: usize) -> Result<Option<String>> {
+	let mut waited = 0;
 	let mut challenged = 0;
-	for _ in 0..seconds {
+	while waited < seconds {
 		match web_view.eval(&format!(
 			"(() => {{
 				const state = window['{RESULT_TOKEN}'];
@@ -261,32 +265,92 @@ fn wait_for_pages(web_view: &WebView, seconds: usize) -> Result<Option<String>> 
 				return challenge ? '{CHALLENGE_TOKEN}' : '{WAIT_TOKEN}';
 			}})()"
 		)) {
-			// The check can flash while the page loads, so only five polls in a row count
+			// The site's check usually clears by itself, but can take several seconds
 			Ok(value) if value == CHALLENGE_TOKEN => {
 				challenged += 1;
-				if challenged >= 5 {
+				if challenged >= 20 {
 					bail!(
 						"Pass the site's check under Pass Human Check in MKissa's settings, then retry"
 					);
 				}
 			}
 			Ok(value) if value != WAIT_TOKEN && !value.is_empty() => return Ok(Some(value)),
-			_ => challenged = 0,
+			_ => {
+				waited += 1;
+				challenged = 0;
+			}
 		}
 		sleep(1);
 	}
 	Ok(None)
 }
 
-// Keeps the last series page loaded, so later chapters route inside it instead of reloading
+// Keeps the last page loaded, so later chapters route inside it instead of reloading
 #[derive(Default)]
 pub struct Reader {
 	web_view: Option<WebView>,
 	opened: Vec<String>,
 }
 
+// `None` when the API still wants a human check after the retries
+fn api_pages(manga_id: &str, chapter: &str) -> Result<Option<ChapterPages>> {
+	let variables = json!({
+		"mangaId": manga_id,
+		"translationType": "sub",
+		"chapterString": chapter,
+		"limit": 10,
+	});
+	let mut attempts = 5;
+	loop {
+		let response = graphql::request(PAGES_QUERY, variables.clone())?.send()?;
+		let parsed: GraphQLResponse<PagesData> = response.get_json_owned()?;
+		let Some(error) = parsed.errors.and_then(|errors| errors.into_iter().next()) else {
+			return parsed
+				.data
+				.and_then(|data| data.chapters_for_read)
+				.map(Some)
+				.ok_or(error!("MKissa returned no pages"));
+		};
+		// Quick reads draw a captcha or "try again in N seconds", both gone a moment later
+		let captcha = error.message == "NEED_CAPTCHA";
+		let wait = if captcha {
+			Some(2)
+		} else {
+			error.message.split("again in ").nth(1).map(|rest| {
+				rest.split(' ')
+					.next()
+					.and_then(|seconds| seconds.parse().ok())
+					.unwrap_or(1)
+			})
+		};
+		attempts -= 1;
+		match wait {
+			Some(wait) if attempts > 0 => sleep(wait),
+			_ if captcha => return Ok(None),
+			_ => bail!("MKissa: {}", error.message),
+		}
+	}
+}
+
 impl Reader {
 	pub fn page_urls(&mut self, manga_id: &str, chapter: &str) -> Result<Vec<String>> {
+		let pages = match api_pages(manga_id, chapter)? {
+			Some(pages) => pages,
+			None => {
+				// The page hands back the text it parsed, not a response body
+				let payload: ReaderPayload =
+					serde_json::from_str(&self.web_pages(manga_id, chapter)?)?;
+				payload
+					.chapter_pages
+					.or_else(|| payload.data.and_then(|data| data.chapter_pages))
+					.ok_or(error!("The reader did not produce any pages"))?
+			}
+		};
+		parse_page_urls(&pages, &settings::image_quality())
+	}
+
+	// The site's own page answers the human check, which the API alone can't
+	fn web_pages(&mut self, manga_id: &str, chapter: &str) -> Result<String> {
 		let chapter_path = format!("/manga/{manga_id}/chapter-{chapter}-sub");
 
 		// The site answers a chapter the page already showed from its own cache, which parses nothing
@@ -307,42 +371,33 @@ impl Reader {
 			Some(found) => found,
 			None => {
 				self.opened.clear();
-				let web_view = load_chapter(manga_id, &chapter_path, chapter)?;
-				let result = wait_for_pages(&web_view, 30)?
+				let web_view = load_chapter(&chapter_path, chapter)?;
+				// The site can take 20 seconds to answer when the web view loads it
+				let result = wait_for_pages(&web_view, 45)?
 					.ok_or(error!("The reader did not produce any pages"))?;
 				(web_view, result)
 			}
 		};
 		self.web_view = Some(web_view);
 		self.opened.push(chapter_path);
-
-		// The page hands back the text it parsed, not a response body
-		let payload: ReaderPayload = serde_json::from_str(&result)?;
-		let pages = payload
-			.chapter_pages
-			.or_else(|| payload.data.and_then(|data| data.chapter_pages))
-			.ok_or(error!("The reader did not produce any pages"))?;
-		parse_page_urls(&pages, &settings::image_quality())
+		Ok(result)
 	}
 }
 
-fn load_chapter(manga_id: &str, chapter_path: &str, chapter: &str) -> Result<WebView> {
-	let manga_url = manga_url(manga_id);
+fn load_chapter(chapter_path: &str, chapter: &str) -> Result<WebView> {
+	// Cloudflare keeps a copy of this page, so it loads when the site's server is down
+	let page_url = format!("{BASE_URL}/manga");
 
-	// A plain request lets the app clear Cloudflare and keep its cookie
-	let response = Request::get(&manga_url)?
+	// A plain request lets the app clear Cloudflare; the web view tries for itself if it fails
+	let response = Request::get(&page_url)?
 		.header("Referer", &format!("{BASE_URL}/"))
 		.header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
-		.send()?;
-	let status = response.status_code();
-	if status >= 400 {
-		if response.get_header("cf-mitigated").as_deref() == Some("challenge") {
-			bail!("The reader returned HTTP {status}. Complete the Cloudflare check and retry");
-		}
-		bail!("The reader returned HTTP {status}");
-	}
-	let html = response.get_string()?;
-	let parser_key = pinned_parser_key(&html);
+		.timeout(30.0)
+		.send()
+		.ok()
+		.filter(|response| response.status_code() < 400);
+	let html = response.and_then(|response| response.get_string().ok());
+	let parser_key = html.as_deref().and_then(pinned_parser_key);
 
 	// The chapter route only answers a navigation from inside the site
 	let web_view = WebView::new();
@@ -353,6 +408,9 @@ fn load_chapter(manga_id: &str, chapter_path: &str, chapter: &str) -> Result<Web
 	user_script.for_main_frame_only = true;
 	web_view.add_user_script(user_script)?;
 	// The blocking load never returns if the navigation fails; the poll has a deadline
-	web_view.load_html(&html, Some(&manga_url))?;
+	match html {
+		Some(html) => web_view.load_html(&html, Some(&page_url))?,
+		None => web_view.load(Request::get(&page_url)?)?,
+	}
 	Ok(web_view)
 }

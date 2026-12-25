@@ -305,16 +305,23 @@ pub fn parse_page_urls(pages: &ChapterPages, quality: &str) -> Result<Vec<String
 		.edges
 		.first()
 		.ok_or(error!("The reader did not produce any pages"))?;
+	let has_pages =
+		|edge: &&ChapterPageEdge| edge.picture_urls.as_ref().is_some_and(|p| !p.is_empty());
+	// The site's own uploads stay up when the mirrors listed beside them go away
 	let edge = pages
 		.edges
 		.iter()
-		.find(|edge| {
-			edge.picture_url_head.is_some()
-				|| edge
-					.picture_urls
-					.iter()
-					.flatten()
-					.any(|picture| picture.url().is_some_and(is_absolute))
+		.filter(has_pages)
+		.find(|edge| edge.streamer_id.as_deref() == Some("allanime"))
+		.or_else(|| {
+			pages.edges.iter().filter(has_pages).find(|edge| {
+				edge.picture_url_head.is_some()
+					|| edge
+						.picture_urls
+						.iter()
+						.flatten()
+						.any(|picture| picture.url().is_some_and(is_absolute))
+			})
 		})
 		.unwrap_or(first);
 	let image_host = match edge.picture_url_head.as_deref() {
