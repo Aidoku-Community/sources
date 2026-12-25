@@ -146,13 +146,27 @@ impl ImageRequestProvider for LGBToon {
 
 impl DeepLinkHandler for LGBToon {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
-		Ok(parse_path(&url).map(|(slug, chapter)| match chapter {
-			Some(key) => DeepLinkResult::Chapter {
-				manga_key: slug.into(),
-				key: key.into(),
-			},
-			None => DeepLinkResult::Manga { key: slug.into() },
-		}))
+		let Some((slug, chapter)) = parse_path(&url) else {
+			return Ok(None);
+		};
+		// The site links chapters by number, which several uploads can share.
+		if let Some(chapter) = chapter {
+			let path = format!("/chapter/{chapter}");
+			let chapters = chapter_list(
+				slug,
+				detail(slug)?.chapters,
+				settings::deduplicate_chapters(),
+			);
+			if let Some(found) = chapters.into_iter().find(|item| {
+				item.key == chapter || item.url.as_ref().is_some_and(|url| url.ends_with(&path))
+			}) {
+				return Ok(Some(DeepLinkResult::Chapter {
+					manga_key: slug.into(),
+					key: found.key,
+				}));
+			}
+		}
+		Ok(Some(DeepLinkResult::Manga { key: slug.into() }))
 	}
 }
 

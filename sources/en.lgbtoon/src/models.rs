@@ -72,7 +72,7 @@ struct Entity {
 #[derive(Deserialize)]
 pub struct ChapterItem {
 	pub id: String,
-	number: f32,
+	pub number: f32,
 	name: Option<String>,
 	source: Option<String>,
 }
@@ -372,7 +372,7 @@ pub fn chapter_list(slug: &str, items: Vec<ChapterItem>, deduplicate: bool) -> V
 
 	kept.into_iter()
 		.map(|(item, chapter_number, title)| Chapter {
-			url: Some(format!("{}/chapter/{}", manga_url(slug), item.id)),
+			url: Some(format!("{}/chapter/{}", manga_url(slug), item.number)),
 			date_uploaded: item
 				.id
 				.get(..8)

@@ -9,6 +9,7 @@ use aidoku::{
 	imports::net::{Request, Response},
 	prelude::*,
 };
+use core::iter::once;
 use serde::de::DeserializeOwned;
 
 pub const BASE_URL: &str = "https://lgbtoon.com";
@@ -159,31 +160,32 @@ pub fn pages(slug: &str, chapter_id: &str) -> Result<Vec<Page>> {
 	let mut reader: Reader = rsc::extract(&flight, &["chapterId", "initialPages"])
 		.ok_or_else(|| error!("LGBToon did not return this chapter"))?;
 
-	// Unhosted uploads redirect to another chapter; accept or fetch only an upload of this one.
+	// An upload the site hasn't loaded yet opens another chapter, while its number opens one that is
+	// ready. Either can answer with another language or chapter, so accept only this one's uploads.
 	if reader.chapter_id != chapter_id {
 		let chapters = rsc::extract::<Detail>(&flight, &["synopsisHtml", "chapters"])
 			.map(|detail| detail.chapters)
 			.unwrap_or_default();
-		let uploads: Vec<&str> = chapters
+		let target = chapters
 			.iter()
 			.find(|item| item.id == chapter_id)
-			.into_iter()
-			.flat_map(|target| chapters.iter().filter(|item| item.is_same_chapter(target)))
+			.ok_or_else(|| error!("LGBToon no longer lists this chapter"))?;
+		let uploads: Vec<&str> = chapters
+			.iter()
+			.filter(|item| item.is_same_chapter(target))
 			.map(|item| item.id.as_str())
-			.filter(|id| *id != chapter_id)
 			.collect();
 		if !uploads.contains(&reader.chapter_id.as_str()) {
-			reader = uploads
-				.into_iter()
-				.take(MAX_CHAPTER_FALLBACKS)
-				.find_map(|id| {
-					let flight = rsc::fetch(&format!("/title/{slug}/chapter/{id}")).ok()?;
+			let number = target.number.to_string();
+			let others = uploads.iter().copied().filter(|id| *id != chapter_id);
+			reader = once(number.as_str())
+				.chain(others.take(MAX_CHAPTER_FALLBACKS))
+				.find_map(|path| {
+					let flight = rsc::fetch(&format!("/title/{slug}/chapter/{path}")).ok()?;
 					rsc::extract::<Reader>(&flight, &["chapterId", "initialPages"])
-						.filter(|reader| reader.chapter_id == id)
+						.filter(|reader| uploads.contains(&reader.chapter_id.as_str()))
 				})
-				.ok_or_else(|| {
-					error!("LGBToon doesn't host this upload; try another source for this chapter")
-				})?;
+				.ok_or_else(|| error!("LGBToon opened another chapter in place of this one"))?;
 		}
 	}
 
