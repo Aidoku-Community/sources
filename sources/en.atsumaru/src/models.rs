@@ -1,5 +1,5 @@
 use crate::helpers::{
-	chapter_title, chapter_url, content_rating, cover_url, display_title, is_novel, manga_key,
+	cdn_url, chapter_title, chapter_url, content_rating, display_title, is_novel, manga_key,
 	manga_status, manga_url, viewer,
 };
 use aidoku::{
@@ -38,10 +38,7 @@ impl FeedItem {
 	pub fn into_manga(self, label_novels: bool) -> Manga {
 		Manga {
 			title: display_title(self.title, self.medium.as_deref(), label_novels),
-			cover: self
-				.medium_image
-				.or(self.image)
-				.map(|path| cover_url(&path)),
+			cover: self.medium_image.or(self.image).map(|path| cdn_url(&path)),
 			// Feeds omit finer content ratings.
 			content_rating: if self.is_adult {
 				ContentRating::NSFW
@@ -142,7 +139,7 @@ impl SearchDocument {
 			cover: self
 				.poster_medium
 				.or(self.poster)
-				.map(|path| cover_url(&path)),
+				.map(|path| cdn_url(&path)),
 			status: manga_status(self.status.as_deref()),
 			content_rating,
 			key: manga_key(self.id, is_novel(self.medium.as_deref())),
@@ -262,7 +259,7 @@ impl MangaInfo {
 			cover: self
 				.poster
 				.and_then(|poster| poster.large_image.or(poster.image))
-				.map(|path| cover_url(&path)),
+				.map(|path| cdn_url(&path)),
 			authors: names(authors),
 			artists: names(artists),
 			description: self.synopsis.filter(|synopsis| !synopsis.is_empty()),

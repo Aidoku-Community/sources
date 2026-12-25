@@ -63,16 +63,7 @@ fn static_path(path: &str) -> &str {
 	path.strip_prefix("static/").unwrap_or(path)
 }
 
-// Every cover size has a webp copy beside the avif one.
-pub fn cover_url(path: &str) -> String {
-	let path = static_path(path);
-	match path.strip_suffix(".avif") {
-		Some(stem) => format!("{CDN_URL}/{stem}.webp"),
-		None => format!("{CDN_URL}/{path}"),
-	}
-}
-
-pub fn page_url(path: &str) -> String {
+pub fn cdn_url(path: &str) -> String {
 	format!("{CDN_URL}/{}", static_path(path))
 }
 

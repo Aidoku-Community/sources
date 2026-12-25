@@ -239,6 +239,7 @@
 					"recentlyAdded",
 					"hiddenGems",
 					"bingeWorthy",
+					"oneSitting",
 					"mostPolarizing"
 				],
 				"titles": [
@@ -255,6 +256,7 @@
 					"Recently Added",
 					"Hidden Gems",
 					"Binge-Worthy",
+					"Read in One Sitting",
 					"Most Polarizing"
 				],
 				"default": [
@@ -271,6 +273,7 @@
 					"recentlyAdded",
 					"hiddenGems",
 					"bingeWorthy",
+					"oneSitting",
 					"mostPolarizing"
 				],
 				"refreshes": [
