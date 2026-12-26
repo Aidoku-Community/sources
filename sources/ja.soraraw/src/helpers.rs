@@ -82,24 +82,28 @@ pub fn strip_html(text: &str) -> String {
 		.into()
 }
 
-fn image_size(url: &str) -> Option<(u32, u32)> {
-	let range = format!("bytes=0-{}", HEADER_BYTES - 1);
-	let head = request(url)
-		.ok()?
-		.header("Range", range.as_str())
-		.data()
-		.ok()?;
-	jpeg_size(&head).or_else(|| webp_size(&head))
-}
-
 // a few chapters ship as one image stacking every page of the chapter, up to 49152 pixels tall.
 // the scans are b5, so one page stands its width times √2, and every stacked chapter measured
 // divides into a whole number of them
-pub fn stacked_page_count(url: &str) -> u32 {
-	let Some((width, height)) = image_size(url) else {
-		return 1;
+pub fn stacked_page_counts(urls: &[String]) -> Vec<u32> {
+	let range = format!("bytes=0-{}", HEADER_BYTES - 1);
+	let Ok(requests) = urls
+		.iter()
+		.map(|url| Ok(request(url)?.header("Range", range.as_str())))
+		.collect::<Result<Vec<_>>>()
+	else {
+		return vec![1; urls.len()];
 	};
-	slice_count(width, height)
+	Request::send_all(requests)
+		.into_iter()
+		.map(|response| {
+			response
+				.and_then(|response| response.get_data())
+				.ok()
+				.and_then(|head| jpeg_size(&head).or_else(|| webp_size(&head)))
+				.map_or(1, |(width, height)| slice_count(width, height))
+		})
+		.collect()
 }
 
 pub fn slice_count(width: u32, height: u32) -> u32 {
@@ -215,13 +219,14 @@ pub fn content_rating(is_adult: Option<&str>) -> ContentRating {
 
 pub fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
 	let needle = needle.as_bytes();
-	if needle.is_empty() {
+	let Some((last, start)) = needle.split_last() else {
 		return true;
-	}
-	haystack
-		.as_bytes()
-		.windows(needle.len())
-		.any(|window| window.eq_ignore_ascii_case(needle))
+	};
+	// the last byte goes first: japanese characters share few leading bytes, so those rule out little
+	haystack.as_bytes().windows(needle.len()).any(|window| {
+		window[start.len()].eq_ignore_ascii_case(last)
+			&& window[..start.len()].eq_ignore_ascii_case(start)
+	})
 }
 
 // both alphabets and optional padding are accepted, the same way the site's own decoder does
