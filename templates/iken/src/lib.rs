@@ -37,7 +37,7 @@ impl Default for Params {
 			api_url: "".into(),
 			new_releases_title: "New Releases",
 			novels_title: "Novels",
-			home_slider_selector: ".main-banner-slider .swiper-slide, .mainSlider .swiper-slide, .cinematic-slider-5 .swiper-slide".into(),
+			home_slider_selector: ".main-banner-slider .swiper-slide, .main-banner-slider .vc-slide, .mainSlider .swiper-slide, .cinematic-slider-5 .swiper-slide, .swiper[class~='h-[430px]'] .swiper-slide".into(),
 			page_size: 18,
 			banner_width: None,
 			banner_height: None,
