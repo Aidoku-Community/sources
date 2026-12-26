@@ -16,6 +16,10 @@ use crate::{
 	models::{GigaPaginationReadableProduct, GigaReadMoreResponse},
 };
 
+// the api defaults to 50 and answers 400 to anything over 100
+const CHAPTER_PAGE_SIZE: usize = 100;
+const CHAPTER_PAGE_BATCH: usize = 4;
+
 #[allow(clippy::too_many_arguments)]
 pub fn parse_response(
 	html: &Document,
@@ -124,34 +128,46 @@ pub fn parse_chapters_paginated(
 				.unwrap_or_default()
 		});
 
+	let mut qs = QueryParameters::new();
+	qs.push("type", Some("episode"));
+	qs.push("aggregate_id", Some(&aggregate_id));
+	qs.push("sort_order", Some("desc"));
+	qs.push("limit", Some(&CHAPTER_PAGE_SIZE.to_string()));
+	let url = format!("{base_url}/api/viewer/pagination_readable_products?{qs}");
+
+	let skip_locked = !defaults_get::<bool>("showLocked").unwrap_or(true);
 	let mut chapters = Vec::new();
-	let mut offset = 0;
+	let mut page = 0;
+	// most series fit on one page, so the parallel requests only start once the first comes back full
+	let mut batch_size = 1;
 
 	loop {
-		let url = {
-			let mut qs = QueryParameters::new();
-			qs.push("type", Some("episode"));
-			qs.push("aggregate_id", Some(&aggregate_id));
-			qs.push("sort_order", Some("desc"));
-			qs.push("offset", Some(&offset.to_string()));
+		let requests = (page..page + batch_size)
+			.map(|index| {
+				let offset = index * CHAPTER_PAGE_SIZE;
+				Ok(Request::get(format!("{url}&offset={offset}"))?
+					.header("Referer", referer_url)
+					.authed())
+			})
+			.collect::<Result<Vec<_>>>()?;
 
-			format!("{base_url}/api/viewer/pagination_readable_products?{qs}")
-		};
-		let json = Request::get(url)?
-			.header("Referer", referer_url)
-			.authed()
-			.json_owned::<Vec<GigaPaginationReadableProduct>>()
-			.unwrap_or_default();
-
-		if json.is_empty() {
-			break;
+		for response in Request::send_all(requests) {
+			let products = response?.get_json_owned::<Vec<GigaPaginationReadableProduct>>()?;
+			let is_last_page = products.len() < CHAPTER_PAGE_SIZE;
+			chapters.extend(
+				products
+					.into_iter()
+					.map(Chapter::from)
+					.filter(|chapter| !skip_locked || !chapter.locked),
+			);
+			if is_last_page {
+				return Ok(chapters);
+			}
 		}
 
-		offset += json.len();
-		chapters.extend(json.into_iter().map(|product| product.into()));
+		page += batch_size;
+		batch_size = CHAPTER_PAGE_BATCH;
 	}
-
-	Ok(chapters)
 }
 
 pub fn parse_chapter_elements(

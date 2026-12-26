@@ -2,7 +2,7 @@
 	"info": {
 		"id": "ja.comicaction",
 		"name": "webアクション",
-		"version": 1,
+		"version": 2,
 		"url": "https://comic-action.com",
 		"contentRating": 0,
 		"languages": ["ja"],
