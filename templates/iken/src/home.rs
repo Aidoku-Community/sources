@@ -326,6 +326,15 @@ fn manga(element: &Element, params: &Params, label_novels: bool) -> Option<Manga
 	})
 }
 
+// Banner art a shown slide already renders, through the image proxy, when the page data has none
+fn rendered_banner(slide: &Element) -> Option<String> {
+	let src = slide.select_first("img")?.attr("abs:src")?;
+	let banner = src.split('?').next()?;
+	banner
+		.contains("/series/banner/")
+		.then(|| banner.replacen("i0.wp.com/", "", 1))
+}
+
 pub fn parse_home(html: &Document, params: &Params) -> Result<HomeLayout> {
 	let label_novels = settings::label_novels();
 	let mut components = Vec::new();
@@ -346,7 +355,8 @@ pub fn parse_home(html: &Document, params: &Params) -> Result<HomeLayout> {
 					if let (Some(width), Some(page_data)) = (params.banner_width, &page_data) {
 						// Cover slides would be cropped into the banner row, so only banner art stays
 						let slug = manga.key.strip_prefix("/series/")?;
-						let banner = helpers::series_banner(page_data, slug)?;
+						let banner = helpers::series_banner(page_data, slug)
+							.or_else(|| rendered_banner(&e))?;
 						manga.cover = Some(helpers::sized_banner(&banner, width * 2));
 					}
 					manga.description = e

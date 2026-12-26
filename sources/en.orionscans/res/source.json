@@ -1,0 +1,13 @@
+{
+	"info": {
+		"id": "en.orionscans",
+		"name": "Orion Scans",
+		"version": 1,
+		"url": "https://orion-scans.com",
+		"contentRating": 1,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	}
+}
