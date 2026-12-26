@@ -132,45 +132,15 @@ impl Source for MangaRawJP {
 		// the reader is empty and pulls the image list from the api, keyed by ids an inline
 		// script declares
 		// e.g. <script>window.MangaId =  133 ;window.CNumber =  10 </script>
-		let mut manga_id_opt: Option<String> = None;
-		let mut chapter_num_opt: Option<String> = None;
-		if let Some(scripts) = html.select("script") {
-			for script in scripts {
-				if let Some(data) = script.data() {
-					if let Some(pos) = data.find("window.MangaId") {
-						let after = &data[pos + 14..]; // after "window.MangaId"
-						if let Some(eq_pos) = after.find('=') {
-							let after_eq = after[eq_pos + 1..].trim_start();
-							let end = after_eq
-								.find(|c: char| !c.is_ascii_digit())
-								.unwrap_or(after_eq.len());
-							let num_str = after_eq[..end].trim();
-							if !num_str.is_empty() {
-								manga_id_opt = Some(num_str.into());
-							}
-						}
-					}
-					if let Some(pos) = data.find("window.CNumber") {
-						let after = &data[pos + 14..]; // after "window.CNumber"
-						if let Some(eq_pos) = after.find('=') {
-							let after_eq = after[eq_pos + 1..].trim_start();
-							let end = after_eq
-								.find(|c: char| !c.is_ascii_digit() && c != '.')
-								.unwrap_or(after_eq.len());
-							let num_str = after_eq[..end].trim();
-							if !num_str.is_empty() {
-								chapter_num_opt = Some(num_str.into());
-							}
-						}
-					}
-					if manga_id_opt.is_some() && chapter_num_opt.is_some() {
-						break;
-					}
-				}
-			}
-		}
-		let manga_id = manga_id_opt.ok_or_else(|| error!("Manga ID not found"))?;
-		let chapter_num = chapter_num_opt.ok_or_else(|| error!("Chapter number not found"))?;
+		let read_id = |name, fractional| {
+			html.select("script")?
+				.filter_map(|script| script.data().or_else(|| script.html()))
+				.find_map(|data| read_window_number(&data, name, fractional))
+		};
+		let manga_id =
+			read_id("window.MangaId", false).ok_or_else(|| error!("Manga ID not found"))?;
+		let chapter_num =
+			read_id("window.CNumber", true).ok_or_else(|| error!("Chapter number not found"))?;
 
 		let api_url = format!("{BASE_URL}/api/v1/get/c");
 		let body = format!("{{\"m\":{manga_id},\"n\":{chapter_num}}}");
@@ -182,6 +152,10 @@ impl Source for MangaRawJP {
 			.header("Referer", &url)
 			.send()?
 			.get_json::<ChapterApiResponse>()?;
+
+		if response.e.is_empty() {
+			bail!("No pages found");
+		}
 
 		let pages = response
 			.e
@@ -303,6 +277,15 @@ impl PageImageProcessor for MangaRawJP {
 		let image_width = response.image.width();
 		let image_height = response.image.height();
 
+		// on ios copy_image decodes a downloaded image again on every call, so the tiles are copied
+		// from a decoded one. get_image reads the current context, so this canvas is finished first
+		let mut canvas = Canvas::new(image_width, image_height);
+		canvas.draw_image(
+			&response.image,
+			Rect::new(0.0, 0.0, image_width, image_height),
+		);
+		let image = canvas.get_image();
+
 		let mut canvas = Canvas::new(image_width, image_height);
 
 		let unit_width = image_width / cols as f32;
@@ -318,7 +301,7 @@ impl PageImageProcessor for MangaRawJP {
 			let src_rect = Rect::new(sx, sy, unit_width, unit_height);
 			let dst_rect = Rect::new(dx, dy, unit_width, unit_height);
 
-			canvas.copy_image(&response.image, src_rect, dst_rect);
+			canvas.copy_image(&image, src_rect, dst_rect);
 		}
 
 		Ok(canvas.get_image())
@@ -397,6 +380,38 @@ mod test {
 			.take(5)
 			.map(|manga| &manga.key)
 			.collect()
+	}
+
+	#[aidoku_test]
+	fn test_pages() {
+		let manga = browse(SORT_RANKING, 1).entries.remove(0);
+		let mut manga = MangaRawJP
+			.get_manga_update(manga, false, true)
+			.expect("failed to fetch chapters");
+		let chapter = manga.chapters.take().expect("no chapters").remove(0);
+		let pages = MangaRawJP
+			.get_page_list(manga, chapter)
+			.expect("failed to fetch pages");
+		assert!(!pages.is_empty());
+		assert!(matches!(
+			&pages[0].content,
+			PageContent::Url(url, Some(context))
+				if url.starts_with(IMG_CDN) && context.contains_key("key")
+		));
+	}
+
+	#[aidoku_test]
+	fn test_read_window_number() {
+		let data = "window.MangaId =  133 ;window.CNumber =  10.5 </script>";
+		let read = |name, fractional| read_window_number(data, name, fractional);
+		assert_eq!(read("window.MangaId", false).as_deref(), Some("133"));
+		assert_eq!(read("window.CNumber", true).as_deref(), Some("10.5"));
+		assert_eq!(read("window.CNumber", false).as_deref(), Some("10"));
+		assert_eq!(read("window.Other", false), None);
+		assert_eq!(
+			read_window_number("window.MangaId = ;", "window.MangaId", false),
+			None
+		);
 	}
 
 	// the app sends no filter value until one is picked
