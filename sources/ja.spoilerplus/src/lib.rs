@@ -213,6 +213,15 @@ impl Impl for SpoilerPlus {
 		let image_width = response.image.width();
 		let image_height = response.image.height();
 
+		// on ios copy_image decodes a downloaded image again on every call, so the tiles are copied
+		// from a decoded one. get_image reads the current context, so this canvas is finished first
+		let mut canvas = Canvas::new(image_width, image_height);
+		canvas.draw_image(
+			&response.image,
+			Rect::new(0.0, 0.0, image_width, image_height),
+		);
+		let image = canvas.get_image();
+
 		let mut canvas = Canvas::new(image_width, image_height);
 
 		let unit_width = (image_width as u32 / cols as u32) as f32;
@@ -228,7 +237,7 @@ impl Impl for SpoilerPlus {
 			let src_rect = Rect::new(sx, sy, unit_width, unit_height);
 			let dst_rect = Rect::new(dx, dy, unit_width, unit_height);
 
-			canvas.copy_image(&response.image, src_rect, dst_rect);
+			canvas.copy_image(&image, src_rect, dst_rect);
 		}
 
 		Ok(canvas.get_image())
