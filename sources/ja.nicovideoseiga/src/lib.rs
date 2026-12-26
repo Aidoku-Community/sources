@@ -13,6 +13,7 @@ use aidoku::{
 
 mod helpers;
 mod models;
+use helpers::decrypt_image;
 use models::*;
 
 const BASE_URL: &str = "https://manga.nicovideo.jp";
@@ -77,37 +78,36 @@ impl Source for NicoVideoSeiga {
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
+		let mut requests = Vec::new();
 		if needs_details {
-			manga.copy_from(
-				Request::get(format!("{API_URL}/contents/{}", manga.key))?
-					.json_owned::<ApiResponse<NicoManga>>()?
-					.into(),
-			);
+			requests.push(Request::get(format!("{API_URL}/contents/{}", manga.key))?);
+		}
+		if needs_chapters {
+			requests.push(Request::get(format!(
+				"{API_URL}/contents/{}/episodes?sort=episode_number",
+				manga.key
+			))?);
+		}
+		let mut responses = Request::send_all(requests).into_iter();
+
+		if needs_details && let Some(response) = responses.next() {
+			manga.copy_from(response?.get_json_owned::<ApiResponse<NicoManga>>()?.into());
 			if needs_chapters {
 				send_partial_result(&manga);
 			}
 		}
-		if needs_chapters {
+		if needs_chapters && let Some(response) = responses.next() {
 			let skip_locked = !defaults_get::<bool>("showLocked").unwrap_or(true);
 			manga.chapters = Some(
-				Request::get(format!(
-					"{API_URL}/contents/{}/episodes?sort=episode_number",
-					manga.key
-				))?
-				.json_owned::<ApiResponse<Vec<NicoChapter>>>()?
-				.data
-				.result
-				.into_iter()
-				.filter(|c| c.own_status.sell_status != "publication_finished")
-				.filter(|c| {
-					if skip_locked {
-						c.own_status.sell_status != "selling"
-					} else {
-						true
-					}
-				})
-				.map(Into::into)
-				.collect(),
+				response?
+					.get_json_owned::<ApiResponse<Vec<NicoChapter>>>()?
+					.data
+					.result
+					.into_iter()
+					.filter(|c| c.own_status.sell_status != "publication_finished")
+					.filter(|c| !skip_locked || c.own_status.sell_status != "selling")
+					.map(Into::into)
+					.collect(),
 			);
 		}
 		Ok(manga)
@@ -131,20 +131,8 @@ impl PageImageProcessor for NicoVideoSeiga {
 			return Ok(response.image);
 		};
 
-		// https://github.com/keiyoushi/extensions-source/blob/8f70beda06a70f84c79d793367fbdf6b9ea09b5a/src/ja/nicovideoseiga/src/eu/kanade/tachiyomi/extension/ja/nicovideoseiga/NicovideoSeiga.kt#L253
-		fn decrypt_image(key: &str, image: &mut [u8]) {
-			let mut key_set = [0u8; 8];
-			for i in 0..8 {
-				let hex_str = &key[2 * i..2 * i + 2];
-				key_set[i] = u8::from_str_radix(hex_str, 16).unwrap_or(0);
-			}
-			for (i, byte) in image.iter_mut().enumerate() {
-				*byte ^= key_set[i % 8];
-			}
-		}
-
 		let mut data = response.image.data();
-		decrypt_image(key, &mut data);
+		decrypt_image(key, &mut data)?;
 
 		Ok(ImageRef::new(&data))
 	}
@@ -174,3 +162,46 @@ impl DeepLinkHandler for NicoVideoSeiga {
 }
 
 register_source!(NicoVideoSeiga, PageImageProcessor, DeepLinkHandler);
+
+#[cfg(test)]
+mod test {
+	use super::*;
+	use aidoku_test::aidoku_test;
+
+	#[aidoku_test]
+	fn test_details_and_chapters() {
+		let source = NicoVideoSeiga::new();
+		let entry = source
+			.get_search_manga_list(Some("異世界".into()), 1, Vec::new())
+			.expect("failed to search")
+			.entries
+			.into_iter()
+			.next()
+			.expect("no results");
+		let update = |needs_details, needs_chapters| {
+			let manga = Manga {
+				key: entry.key.clone(),
+				..Default::default()
+			};
+			source
+				.get_manga_update(manga, needs_details, needs_chapters)
+				.expect("failed to update")
+		};
+
+		let both = update(true, true);
+		assert_eq!(both.title, entry.title);
+		assert!(both.chapters.is_some_and(|chapters| !chapters.is_empty()));
+
+		let details = update(true, false);
+		assert_eq!(details.title, entry.title);
+		assert!(details.chapters.is_none());
+
+		let chapters = update(false, true);
+		assert!(chapters.title.is_empty());
+		assert!(
+			chapters
+				.chapters
+				.is_some_and(|chapters| !chapters.is_empty())
+		);
+	}
+}
