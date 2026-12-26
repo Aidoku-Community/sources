@@ -1,0 +1,36 @@
+[
+	{
+		"type": "text",
+		"id": "author_filter",
+		"title": "Autor",
+		"placeholder": "Buscar por autor"
+	},
+	{
+		"type": "sort",
+		"id": "sort",
+		"title": "Ordenar por",
+		"canAscend": true,
+		"options": ["Me gusta", "Alfabético", "Puntuación", "Creación", "Fecha estreno", "Núm. capítulos"]
+	},
+	{
+		"type": "select",
+		"id": "type",
+		"title": "Tipo",
+		"options": ["Ver todo", "Manga", "Manhua", "Manhwa", "Webtoon", "Novela", "Comic", "One shot", "Doujinshi", "OEL"],
+		"ids": ["", "manga", "manhua", "manhwa", "webtoon", "novel", "comic", "one_shot", "doujinshi", "oel"]
+	},
+	{
+		"type": "select",
+		"id": "demography",
+		"title": "Demografía",
+		"options": ["Ver todo", "Seinen", "Shoujo", "Shounen", "Josei", "Kodomo"],
+		"ids": ["", "seinen", "shoujo", "shounen", "josei", "kodomo"]
+	},
+	{
+		"type": "select",
+		"id": "status",
+		"title": "Estado",
+		"options": ["Ver todo", "En emisión", "Completado", "Finalizado", "En pausa", "Cancelado"],
+		"ids": ["", "ongoing", "completed", "ended", "hiatus", "cancelled"]
+	}
+]
