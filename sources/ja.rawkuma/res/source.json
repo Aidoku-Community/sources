@@ -2,7 +2,7 @@
 	"info": {
 		"id": "ja.rawkuma",
 		"name": "Rawkuma",
-		"version": 6,
+		"version": 7,
 		"url": "https://rawkuma.net",
 		"contentRating": 1,
 		"languages": ["ja"],
@@ -12,6 +12,22 @@
 		{
 			"id": "/latest-update/",
 			"name": "Latest Update"
+		},
+		{
+			"id": "daily",
+			"name": "Daily Ranking"
+		},
+		{
+			"id": "weekly",
+			"name": "Weekly Ranking"
+		},
+		{
+			"id": "monthly",
+			"name": "Monthly Ranking"
+		},
+		{
+			"id": "views",
+			"name": "All-Time Ranking"
 		}
 	],
 	"config": {
