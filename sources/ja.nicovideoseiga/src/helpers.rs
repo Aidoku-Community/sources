@@ -1,4 +1,28 @@
-use aidoku::alloc::string::{String, ToString};
+use aidoku::{
+	Result,
+	alloc::string::{String, ToString},
+	prelude::*,
+};
+
+// https://github.com/keiyoushi/extensions-source/blob/8f70beda06a70f84c79d793367fbdf6b9ea09b5a/src/ja/nicovideoseiga/src/eu/kanade/tachiyomi/extension/ja/nicovideoseiga/NicovideoSeiga.kt#L253
+pub fn decrypt_image(key: &str, image: &mut [u8]) -> Result<()> {
+	let key = key
+		.get(..16)
+		.and_then(|hex| u64::from_str_radix(hex, 16).ok())
+		.ok_or_else(|| error!("invalid drm hash"))?
+		.to_be_bytes();
+
+	// the app interprets the source, so going through the image a byte at a time is slow
+	let word_key = u64::from_ne_bytes(key);
+	let (words, rest) = image.as_chunks_mut::<8>();
+	for word in words {
+		*word = (u64::from_ne_bytes(*word) ^ word_key).to_ne_bytes();
+	}
+	for (byte, key) in rest.iter_mut().zip(key) {
+		*byte ^= key;
+	}
+	Ok(())
+}
 
 pub fn parse_chapter_number(s: &str) -> Option<(f32, String)> {
 	let rest = s.strip_prefix('第')?;
@@ -50,8 +74,18 @@ pub fn parse_chapter_number(s: &str) -> Option<(f32, String)> {
 
 #[cfg(test)]
 mod tests {
-	use super::parse_chapter_number;
+	use super::{decrypt_image, parse_chapter_number};
 	use aidoku_test::aidoku_test;
+
+	#[aidoku_test]
+	fn test_decrypt_image() {
+		// a whole word followed by a partial one
+		let mut image = *b"\x01\x23\x45\x67\x89\xab\xcd\xef\x01\x23\x00";
+		decrypt_image("0123456789abcdef00", &mut image).expect("valid key");
+		assert_eq!(image, *b"\0\0\0\0\0\0\0\0\0\0\x45");
+		assert!(decrypt_image("0123", &mut image).is_err());
+		assert!(decrypt_image("0123456789abcdeg", &mut image).is_err());
+	}
 
 	#[aidoku_test]
 	fn test_arabic_with_wa() {
