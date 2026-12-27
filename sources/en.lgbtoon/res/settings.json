@@ -1,0 +1,192 @@
+[
+	{
+		"type": "group",
+		"title": "Content",
+		"footer": "Applies to the home page, listings and search. The Demographic and Type filters override these for one search.",
+		"items": [
+			{
+				"type": "select",
+				"key": "subgenre",
+				"title": "Relationship Subgenre",
+				"values": [
+					"all",
+					"boys-love",
+					"girls-love"
+				],
+				"titles": [
+					"All Subgenres",
+					"Boys' Love (BL)",
+					"Girls' Love (GL)"
+				],
+				"default": "all",
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "select",
+				"key": "format",
+				"title": "Comic Format / Origin",
+				"values": [
+					"all",
+					"manhwa",
+					"manga",
+					"manhua"
+				],
+				"titles": [
+					"All Formats",
+					"Manhwa",
+					"Manga",
+					"Manhua"
+				],
+				"default": "all",
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Exclusions",
+		"footer": "Titles with any of these are hidden. Including a genre or theme in a search shows it for that search. Creator names aren't case sensitive.",
+		"items": [
+			{
+				"type": "multi-select",
+				"key": "excludedGenres",
+				"title": "Excluded Genres",
+				"values": [
+					"Action",
+					"Adult",
+					"Adventure",
+					"Boys' Love",
+					"Comedy",
+					"Crime",
+					"Demons",
+					"Drama",
+					"Ecchi",
+					"Fantasy",
+					"Girls' Love",
+					"Historical",
+					"Horror",
+					"Isekai",
+					"Josei(W)",
+					"Magic",
+					"Magical Girls",
+					"Martial Arts",
+					"Mature",
+					"Mecha",
+					"Medical",
+					"Military",
+					"Music",
+					"Mystery",
+					"Philosophical",
+					"Psychological",
+					"Romance",
+					"Sci-Fi",
+					"Seinen",
+					"Shoujo(G)",
+					"Shounen Ai",
+					"Slice of Life",
+					"Smut",
+					"Sports",
+					"Superhero",
+					"Supernatural",
+					"Thriller",
+					"Tragedy",
+					"Wuxia",
+					"Yaoi",
+					"Yuri"
+				],
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "multi-select",
+				"key": "excludedTags",
+				"title": "Excluded Tags",
+				"values": [
+					"4-Koma",
+					"Adaptation",
+					"Aliens",
+					"Animals",
+					"Anthology",
+					"Award Winning",
+					"Cooking",
+					"Crossdressing",
+					"Delinquents",
+					"Doujinshi",
+					"Fan Colored",
+					"Full Color",
+					"Genderswap",
+					"Ghosts",
+					"Gore",
+					"Gyaru",
+					"Harem",
+					"Incest",
+					"Loli",
+					"Long Strip",
+					"Mafia",
+					"Monster Girls",
+					"Monsters",
+					"Ninja",
+					"Office Workers",
+					"Official Colored",
+					"Oneshot",
+					"Police",
+					"Post-Apocalyptic",
+					"Reincarnation",
+					"Reverse Harem",
+					"Samurai",
+					"School Life",
+					"Self-Published",
+					"Sexual Violence",
+					"Shota",
+					"Survival",
+					"Time Travel",
+					"Traditional Games",
+					"User Created",
+					"Vampires",
+					"Video Games",
+					"Villainess",
+					"Virtual Reality",
+					"Web Comic",
+					"Zombies"
+				],
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "editable-list",
+				"key": "excludedCreators",
+				"title": "Excluded Creators",
+				"placeholder": "Author or artist",
+				"lineLimit": 1,
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Chapters",
+		"footer": "The site lists the same chapter from several sources; this keeps the earliest upload of each number.",
+		"items": [
+			{
+				"type": "switch",
+				"key": "deduplicateChapters",
+				"title": "Deduplicate Chapters",
+				"default": false,
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	}
+]
