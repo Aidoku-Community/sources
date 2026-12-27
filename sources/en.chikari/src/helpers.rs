@@ -77,13 +77,9 @@ pub fn deep_link_manga_key(content_type: ContentType, slug: &str) -> String {
 	}
 }
 
-pub fn is_typed_series_key(key: &str) -> bool {
-	key.starts_with(SERIES_KEY_PREFIX)
-}
-
 pub fn decode_manga_key<'a>(key: &'a str, url: Option<&str>) -> (ContentType, &'a str) {
-	if is_typed_series_key(key) {
-		return (ContentType::Series, &key[SERIES_KEY_PREFIX.len()..]);
+	if let Some(slug) = key.strip_prefix(SERIES_KEY_PREFIX) {
+		return (ContentType::Series, slug);
 	}
 	let content_type = url.map_or(ContentType::Novel, ContentType::from_url);
 	(content_type, key)
@@ -136,23 +132,12 @@ pub fn list_url(
 		}
 	}
 	qs.push("content_rating", Some(&ratings.join(",")));
-	for filter in filters {
-		let FilterValue::MultiSelect {
-			id,
-			included,
-			excluded,
-		} = filter
-		else {
-			continue;
-		};
-		if id == "genres" {
-			for genre in included {
-				qs.push("genre", Some(genre));
-			}
-			for genre in excluded {
-				qs.push("genre_exclude", Some(genre));
-			}
-		}
+	let (genres_in, genres_ex) = multi_select(filters, "genres");
+	for genre in genres_in {
+		qs.push("genre", Some(genre));
+	}
+	for genre in genres_ex {
+		qs.push("genre_exclude", Some(genre));
 	}
 	Some(format!("{BASE_URL}/api/series?{qs}"))
 }
@@ -196,14 +181,7 @@ fn effective(
 	let mut values: Vec<&'static str> = if included.is_empty() {
 		all.to_vec()
 	} else {
-		included
-			.iter()
-			.filter_map(|value| {
-				all.iter()
-					.copied()
-					.find(|known| value.eq_ignore_ascii_case(known))
-			})
-			.collect()
+		crate::settings::known_values(included, all)
 	};
 	values.retain(|value| !excluded.iter().any(|e| e.eq_ignore_ascii_case(value)));
 	(!values.is_empty()).then_some(values)
@@ -287,10 +265,11 @@ pub fn manga_from_detail(detail: Detail, content_type: ContentType) -> Manga {
 	let slug = detail.slug;
 	let key = deep_link_manga_key(content_type, &slug);
 	let url = Some(format!("{BASE_URL}{}/{slug}", content_type.web_base()));
-	let content_rating = detail_rating(
-		detail.is_nsfw,
-		rated_suggestive(&detail.title, &slug, content_type).ok(),
-	);
+	let content_rating = if detail.is_nsfw {
+		ContentRating::NSFW
+	} else {
+		detail_rating(rated_suggestive(&detail.title, &slug, content_type).ok())
+	};
 	let mut tags = Vec::new();
 	for name in detail.genres.into_iter().map(|g| g.name).chain(
 		detail
@@ -391,10 +370,7 @@ pub fn rated_suggestive(title: &str, slug: &str, content_type: ContentType) -> R
 
 /// `None` means the lookup failed and establishes nothing, so the rating stays
 /// `Unknown` rather than claiming `Safe`.
-pub fn detail_rating(is_nsfw: bool, suggestive: Option<bool>) -> ContentRating {
-	if is_nsfw {
-		return ContentRating::NSFW;
-	}
+pub fn detail_rating(suggestive: Option<bool>) -> ContentRating {
 	match suggestive {
 		Some(true) => ContentRating::Suggestive,
 		Some(false) => ContentRating::Safe,
@@ -470,45 +446,23 @@ pub fn parse_iso_date(value: &str) -> Option<i64> {
 	})
 }
 
-pub fn chikari_path(url: &str) -> Option<&str> {
-	let without_fragment = url.split(['?', '#']).next()?;
-	let (_, authority_and_path) = without_fragment.split_once("://")?;
-	let (_, path) = authority_and_path
-		.split_once('/')
-		.unwrap_or((authority_and_path, ""));
-	Some(path)
-}
-
 pub fn valid_slug(value: &str) -> bool {
 	!value.is_empty()
 		&& value
-			.chars()
-			.all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+			.bytes()
+			.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 pub fn valid_number(value: &str) -> bool {
-	let mut has_dot = false;
-	let mut digits = 0;
-	let mut fractional_digits = 0;
-	for byte in value.bytes() {
-		match byte {
-			b'0'..=b'9' => {
-				digits += 1;
-				if has_dot {
-					fractional_digits += 1;
-				}
-			}
-			b'.' if !has_dot && digits > 0 => has_dot = true,
-			_ => return false,
-		}
-	}
-	if digits == 0 || (has_dot && fractional_digits == 0) {
-		return false;
-	}
-	match value.parse::<f32>() {
-		Ok(number) => number.is_finite() && number > 0.0,
-		Err(_) => false,
-	}
+	let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
+	let digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+	!whole.is_empty()
+		&& digits(whole)
+		&& digits(fraction)
+		&& (!value.contains('.') || !fraction.is_empty())
+		&& value
+			.parse::<f32>()
+			.is_ok_and(|number| number.is_finite() && number > 0.0)
 }
 
 pub fn body_to_text(body: String) -> Result<String> {
@@ -519,19 +473,11 @@ pub fn body_to_text(body: String) -> Result<String> {
 	Ok(text)
 }
 
-pub fn apply_settings(filters: Vec<FilterValue>) -> Vec<FilterValue> {
+pub fn apply_settings(mut filters: Vec<FilterValue>) -> Vec<FilterValue> {
 	let hidden = crate::settings::hidden_genres();
 	let selected_types = crate::settings::type_filters();
 	let selected_status = crate::settings::status_filter();
 	let selected_ratings = crate::settings::content_rating_filter();
-	if hidden.is_empty()
-		&& selected_types.is_empty()
-		&& selected_status.is_empty()
-		&& selected_ratings.is_empty()
-	{
-		return filters;
-	}
-	let mut filters = filters;
 	if !hidden.is_empty() {
 		if let Some(FilterValue::MultiSelect {
 			included, excluded, ..

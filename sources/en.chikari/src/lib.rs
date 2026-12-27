@@ -157,9 +157,10 @@ impl ListingProvider for Chikari {
 
 impl DeepLinkHandler for Chikari {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
-		let Some(path) = helpers::chikari_path(&url) else {
+		let Some(rest) = url.strip_prefix(BASE_URL) else {
 			return Ok(None);
 		};
+		let path = rest.split(['?', '#']).next().unwrap_or_default();
 		let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
 		let (kind, slug, rest) = match parts.as_slice() {
 			[kind @ ("novels" | "series"), slug, rest @ ..] if valid_slug(slug) => {
