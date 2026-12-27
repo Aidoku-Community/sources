@@ -10,7 +10,7 @@
 				"title": "Content Types",
 				"values": [
 					"Manga",
-					"Manwha",
+					"Manhwa",
 					"Manhua",
 					"OEL",
 					"Other",
@@ -26,7 +26,7 @@
 				],
 				"default": [
 					"Manga",
-					"Manwha",
+					"Manhwa",
 					"Manhua",
 					"OEL",
 					"Other",

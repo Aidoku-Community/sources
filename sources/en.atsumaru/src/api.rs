@@ -1,22 +1,42 @@
 use crate::{
 	helpers::{ADULT_GENRES, HENTAI, allows, spotlight_genre, take_document},
-	models::{ErrorResponse, FeedResponse, SearchResponse},
+	models::{AppRelease, ErrorResponse, FeedResponse, SearchResponse},
 	settings::{self, CONTENT_RATINGS, CONTENT_TYPES},
 };
 use aidoku::{
 	MangaPageResult, Result,
 	alloc::{String, Vec, format, string::ToString},
 	helpers::uri::QueryParameters,
-	imports::net::{Request, Response},
+	imports::{
+		net::{Request, Response},
+		std::current_date,
+	},
 	prelude::*,
 };
 use serde::de::DeserializeOwned;
+use spin::Lazy;
 
 pub const BASE_URL: &str = "https://atsu.moe";
 pub const API_URL: &str = "https://atsu.moe/api";
 pub const CDN_URL: &str = "https://cdn.atsu.moe/static";
-// The official Android app's API identity; the site answers 403 to a user agent containing "Aidoku".
-pub const USER_AGENT: &str = "AtsuAndroid/1.0.61 (Google Pixel 9; Android 16)";
+const DEVICES: [&str; 4] = [
+	"Google Pixel 9; Android 16",
+	"samsung SM-S931B; Android 16",
+	"OnePlus CPH2653; Android 15",
+	"motorola moto g84 5G; Android 14",
+];
+// Used to ask for the current version, and when that fails.
+const APP_VERSION: &str = "1.0.66";
+// The official Android app's API identity. The site answers 403 to one without a version, to one
+// containing "Aidoku" and to an outdated one it has blocked, so this follows the app's updates.
+pub static USER_AGENT: Lazy<String> = Lazy::new(|| {
+	let device = DEVICES[current_date() as usize % DEVICES.len()];
+	let known = format!("AtsuAndroid/{APP_VERSION} ({device})");
+	match app_version(&known) {
+		Ok(version) => format!("AtsuAndroid/{version} ({device})"),
+		Err(_) => known,
+	}
+});
 const PAGE_SIZE: i32 = 40;
 pub const FEED_PAGE_SIZE: i32 = 24;
 
@@ -49,10 +69,17 @@ const RANDOM: usize = SORTS.len() + FEEDS.len();
 const POPULARITY: usize = 0;
 const TOP_RATED: usize = 5;
 
+fn app_version(user_agent: &str) -> Result<String> {
+	let release: AppRelease = Request::get(format!("{API_URL}/android/latest"))?
+		.header("User-Agent", user_agent)
+		.json_owned()?;
+	Ok(release.version_name)
+}
+
 pub fn request(url: &str) -> Result<Request> {
 	Ok(Request::get(url)?
 		.header("Accept", "application/json")
-		.header("User-Agent", USER_AGENT))
+		.header("User-Agent", &USER_AGENT))
 }
 
 pub fn parse<T: DeserializeOwned>(response: Response) -> Result<T> {

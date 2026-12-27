@@ -377,3 +377,9 @@ pub struct TagOption {
 	#[serde(default)]
 	pub adult: bool,
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppRelease {
+	pub version_name: String,
+}

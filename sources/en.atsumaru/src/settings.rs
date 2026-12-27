@@ -4,7 +4,7 @@ use aidoku::{
 	imports::defaults::defaults_get,
 };
 
-pub const CONTENT_TYPES: [&str; 6] = ["Manga", "Manwha", "Manhua", "OEL", "Other", "Novel"]; // "Manwha" is the site's spelling.
+pub const CONTENT_TYPES: [&str; 6] = ["Manga", "Manhwa", "Manhua", "OEL", "Other", "Novel"];
 pub const CONTENT_RATINGS: [&str; 4] = ["Safe", "Suggestive", "Erotica", "Pornographic"];
 const DEFAULT_RATINGS: [&str; 2] = ["Safe", "Suggestive"];
 
@@ -13,8 +13,11 @@ fn stored_list(key: &str, default: &[&str]) -> Vec<String> {
 		.unwrap_or_else(|| default.iter().map(|value| (*value).into()).collect())
 }
 
+// A saved value the site no longer offers is dropped.
 pub fn content_types() -> Vec<String> {
-	stored_list("contentTypes", &CONTENT_TYPES)
+	let mut types = stored_list("contentTypes", &CONTENT_TYPES);
+	types.retain(|kind| CONTENT_TYPES.contains(&kind.as_str()));
+	types
 }
 
 pub fn content_ratings() -> Vec<String> {

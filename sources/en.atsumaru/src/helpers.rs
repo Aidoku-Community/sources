@@ -137,7 +137,7 @@ pub fn viewer(kind: Option<&str>, medium: Option<&str>) -> Viewer {
 	}
 	match kind {
 		Some("Manga") => Viewer::RightToLeft,
-		Some("Manwha" | "Manhwa" | "Manhua") => Viewer::Webtoon,
+		Some("Manhwa" | "Manhua") => Viewer::Webtoon,
 		_ => Viewer::Unknown,
 	}
 }
@@ -246,7 +246,6 @@ pub fn feed_allows(kind: Option<&str>, medium: Option<&str>, types: &[String]) -
 	if is_novel(medium) {
 		allows(types, "Novel")
 	} else {
-		// Home feeds corrected the spelling used by existing type preferences.
-		kind.is_some_and(|kind| allows(types, if kind == "Manhwa" { "Manwha" } else { kind }))
+		kind.is_some_and(|kind| allows(types, kind))
 	}
 }
