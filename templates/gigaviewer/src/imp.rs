@@ -63,12 +63,10 @@ pub trait Impl {
 	fn get_manga_update(
 		&self,
 		params: &Params,
-		manga: Manga,
+		mut manga: Manga,
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
-		let mut new_manga = manga.clone();
-
 		let url = format!("{}{}", params.base_url, manga.key);
 		let html = Request::get(&url)?.authed().html()?;
 
@@ -76,44 +74,39 @@ pub trait Impl {
 			let element = html
 				.select_first("section.series-information div.series-header")
 				.ok_or(AidokuError::message("漫画の情報がありません"))?;
-			let title = element
+			if let Some(title) = element
 				.select_first("h1.series-header-title")
 				.and_then(|e| e.text())
-				.unwrap_or(new_manga.title.clone());
-			let cover = html
+			{
+				manga.title = title;
+			}
+			manga.cover = html
 				.select_first("div.series-header-image-wrapper img")
-				.and_then(|e| e.attr("data-src"));
-			let authors = element
+				.and_then(|e| e.attr("data-src"))
+				.or(manga.cover);
+			manga.authors = element
 				.select_first("h2.series-header-author")
-				.and_then(|e| {
-					let text = e.text()?;
-					Some(text.split('/').map(String::from).collect::<Vec<_>>())
-				});
-			let description = element
+				.and_then(|e| e.text())
+				.map(|text| text.split('/').map(String::from).collect())
+				.or(manga.authors);
+			manga.description = element
 				.select_first("p.series-header-description")
-				.and_then(|e| e.text());
+				.and_then(|e| e.text())
+				.or(manga.description);
 			let is_scroll = html
 				.select_first("#content")
 				.map(|e| e.has_class("content-vertical")) // has content-horizontal normally
 				.unwrap_or(false);
 
-			new_manga.copy_from(Manga {
-				key: new_manga.key.clone(),
-				title,
-				cover,
-				authors,
-				description,
-				url: Some(url.clone()),
-				viewer: if is_scroll {
-					Viewer::Webtoon
-				} else {
-					Viewer::RightToLeft
-				},
-				..Default::default()
-			});
+			manga.url = Some(url.clone());
+			manga.viewer = if is_scroll {
+				Viewer::Webtoon
+			} else {
+				Viewer::RightToLeft
+			};
 
 			if needs_chapters {
-				send_partial_result(&new_manga);
+				send_partial_result(&manga);
 			}
 		}
 
@@ -125,14 +118,14 @@ pub trait Impl {
 					&html,
 					&params.base_url,
 					&url,
-					&new_manga.title,
+					&manga.title,
 					&params.chapter_list_selector,
 				)?
 			};
-			new_manga.chapters = Some(chapters);
+			manga.chapters = Some(chapters);
 		}
 
-		Ok(new_manga)
+		Ok(manga)
 	}
 
 	fn get_page_list(
@@ -207,11 +200,16 @@ pub trait Impl {
 		let c_width = ((width as f32) / (DIVIDE_NUM * MULTIPLE) as f32) as i32 * MULTIPLE;
 		let c_height = ((height as f32) / (DIVIDE_NUM * MULTIPLE) as f32) as i32 * MULTIPLE;
 
-		let mut canvas = Canvas::new(width as f32, height as f32);
-
-		// first, copy the entire image to the canvas (since the edges sometimes aren't scrambled)
+		// on ios copy_image decodes a downloaded image again on every call, so the cells are copied
+		// from a decoded one. get_image reads the current context, so this canvas is finished first
 		let img_rect = Rect::new(0.0, 0.0, width as f32, height as f32);
+		let mut canvas = Canvas::new(width as f32, height as f32);
 		canvas.draw_image(&response.image, img_rect);
+		let image = canvas.get_image();
+
+		// the entire image goes first, since the edges sometimes aren't scrambled
+		let mut canvas = Canvas::new(width as f32, height as f32);
+		canvas.draw_image(&image, img_rect);
 
 		for e in 0..DIVIDE_NUM * DIVIDE_NUM {
 			let x = e % DIVIDE_NUM * c_width;
@@ -224,7 +222,7 @@ pub trait Impl {
 			let dst_y = (dst_e as f32 / DIVIDE_NUM as f32) as i32 * c_height;
 			let cell_dst = Rect::new(dst_x as f32, dst_y as f32, c_width as f32, c_height as f32);
 
-			canvas.copy_image(&response.image, cell_src, cell_dst);
+			canvas.copy_image(&image, cell_src, cell_dst);
 		}
 
 		Ok(canvas.get_image())

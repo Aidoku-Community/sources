@@ -191,9 +191,13 @@ impl Impl for ComicDays {
 
 register_source!(
 	GigaViewer<ComicDays>,
+	ListingProvider,
 	PageImageProcessor,
 	Home,
 	BasicLoginHandler,
 	NotificationHandler,
 	DeepLinkHandler
 );
+
+#[cfg(test)]
+mod test;

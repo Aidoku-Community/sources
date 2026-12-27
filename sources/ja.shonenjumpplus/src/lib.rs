@@ -157,3 +157,6 @@ register_source!(
 	NotificationHandler,
 	DeepLinkHandler
 );
+
+#[cfg(test)]
+mod test;
