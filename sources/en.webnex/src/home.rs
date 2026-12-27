@@ -77,9 +77,10 @@ pub fn layout(doc: &Document, now: i64, shown: Option<&[String]>) -> HomeLayout 
 		let listing = row
 			.select_first("a.see-all[href^='/browse']")
 			.and_then(|a| a.attr("href"))
-			.map(|id| Listing {
+			.zip(title.clone())
+			.map(|(id, name)| Listing {
 				id,
-				name: title.clone().unwrap_or_default(),
+				name,
 				..Default::default()
 			});
 		let value = match id {

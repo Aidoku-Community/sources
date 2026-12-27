@@ -2,13 +2,13 @@
 	"info": {
 		"id": "en.webnex",
 		"name": "Webnex",
-		"version": 1,
+		"version": 2,
 		"url": "https://webnex.cc",
 		"contentRating": 1,
 		"languages": [
 			"en"
 		],
-		"minAppVersion": "0.8.3"
+		"minAppVersion": "0.8.4"
 	},
 	"config": {
 		"supportsTagSearch": true

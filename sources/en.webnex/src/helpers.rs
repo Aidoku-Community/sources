@@ -9,6 +9,7 @@ use aidoku::{
 	helpers::{string::PlainText, uri::QueryParameters},
 	imports::{
 		html::{Document, Element, Html, Kind},
+		js::JsContext,
 		net::{Request, Response},
 		std::current_date,
 	},
@@ -24,7 +25,7 @@ pub fn get_html(url: &str, cookie: Option<&str>) -> Result<Document> {
 	parse_response(&request.send()?)
 }
 
-fn checked(response: &Response) -> Result<()> {
+pub fn checked(response: &Response) -> Result<()> {
 	let status = response.status_code();
 	if !(200..300).contains(&status) {
 		bail!("Webnex returned HTTP {status}");
@@ -44,8 +45,12 @@ pub fn parse_response(response: &Response) -> Result<Document> {
 		let url = response
 			.get_url()
 			.ok_or_else(|| error!("Webnex returned no series URL"))?;
-		let cookie =
-			script_cookie(&doc).ok_or_else(|| error!("Webnex did not open this series"))?;
+		let cookie = doc
+			.select("script")
+			.into_iter()
+			.flatten()
+			.find_map(|script| script_cookie(&script.data().or_else(|| script.html())?))
+			.ok_or_else(|| error!("Webnex did not open this series"))?;
 		let response = Request::get(url)?.header("Cookie", &cookie).send()?;
 		checked(&response)?;
 		return Ok(response.get_html()?);
@@ -53,19 +58,43 @@ pub fn parse_response(response: &Response) -> Result<Document> {
 	Ok(doc)
 }
 
-// The reader and series gates set their cookie from an inline script, not a header.
-pub fn script_cookie(doc: &Document) -> Option<String> {
-	doc.select("script")
-		.into_iter()
-		.flatten()
-		.find_map(|script| {
-			let data = script
-				.html()
-				.filter(|data| data.contains("document.cookie"))?;
-			let start = data.find("\"wnx_")? + 1;
-			let pair = data[start..].split(['"', ';']).next()?;
-			pair.contains('=').then(|| pair.into())
-		})
+// The parts of a page's document that the cookie scripts read.
+const DOCUMENT_JS: &str = r#"
+var cookies = [];
+var document = {
+	createElement: function () {
+		return {
+			set innerHTML(html) {
+				this.textContent = html.replace(/<[^>]*>/g, "").replace(/&#(x?)([0-9a-f]+);/gi, function (_, hex, code) {
+					return String.fromCharCode(parseInt(code, hex ? 16 : 10));
+				});
+			},
+			set href(path) {
+				var parts = [];
+				path.split("/").slice(1).forEach(function (part) {
+					if (part === "..") parts.pop();
+					else parts.push(part);
+				});
+				this.pathname = "/" + parts.join("/");
+			}
+		};
+	},
+	set cookie(value) {
+		var pair = value.split(";")[0];
+		if (pair.indexOf("wnx_") === 0) cookies.push(pair);
+	}
+};
+"#;
+
+// The reader and series gates set their cookies from a script, not a header. The site scrambles
+// that script differently for every request, so it is run rather than read.
+pub fn script_cookie(script: &str) -> Option<String> {
+	JsContext::new()
+		.eval(&format!(
+			"{DOCUMENT_JS}try {{ {script}\n }} catch (_) {{}} cookies.join('; ')"
+		))
+		.ok()
+		.filter(|cookies| cookies.starts_with("wnx_"))
 }
 
 pub fn manga_url(key: &str) -> String {

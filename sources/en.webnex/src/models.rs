@@ -14,6 +14,7 @@ use aidoku::{
 	imports::{html::Document, std::parse_date_with_options},
 	prelude::*,
 };
+use base64::prelude::*;
 use core::cmp::{Ordering, Reverse};
 use serde::Deserialize;
 
@@ -24,10 +25,8 @@ struct Taxonomy {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ReaderProps {
 	pub series: SeriesRef,
-	pub pages_url: String,
 }
 
 #[derive(Deserialize)]
@@ -38,39 +37,62 @@ pub struct SeriesRef {
 #[derive(Deserialize)]
 pub struct ReaderPages {
 	#[serde(default)]
-	pub pages: Vec<String>,
-	pub message: Option<String>,
+	pages: Vec<String>,
+	#[serde(rename = "s")]
+	salt: Option<String>,
+	#[serde(rename = "d")]
+	data: Option<String>,
+	message: Option<String>,
 }
 
-impl TryFrom<ReaderPages> for Vec<Page> {
-	type Error = aidoku::AidokuError;
-
-	fn try_from(data: ReaderPages) -> Result<Self> {
-		if data.pages.is_empty() {
-			bail!(
-				"{}",
-				data.message
-					.as_deref()
-					.unwrap_or("Webnex returned no pages for this chapter")
-			);
+impl ReaderPages {
+	// `None` when the site sent a list this source can't read.
+	pub fn into_urls(self, path: &str) -> Result<Option<Vec<String>>> {
+		let urls = match self.salt.zip(self.data) {
+			Some((salt, data)) => decode_pages(&salt, &data, path),
+			None => Some(self.pages),
+		};
+		match (urls, self.message) {
+			(Some(urls), _) if !urls.is_empty() => Ok(Some(urls)),
+			(_, Some(message)) => bail!("{message}"),
+			_ => Ok(None),
 		}
-		data.pages
-			.into_iter()
-			.map(|url| {
-				let url = if url.starts_with('/') && !url.starts_with("//") {
-					format!("{BASE_URL}{url}")
-				} else if url.starts_with("https://") {
-					url
-				} else {
-					bail!("Webnex returned an invalid page URL");
-				};
-				Ok(Page {
-					content: PageContent::url(url),
-					..Default::default()
-				})
-			})
-			.collect()
 	}
+}
+
+pub fn reader_pages(urls: Vec<String>) -> Result<Vec<Page>> {
+	urls.into_iter()
+		.map(|url| {
+			let url = if url.starts_with('/') && !url.starts_with("//") {
+				format!("{BASE_URL}{url}")
+			} else if url.starts_with("https://") {
+				url
+			} else {
+				bail!("Webnex returned an invalid page URL");
+			};
+			Ok(Page {
+				content: PageContent::url(url),
+				..Default::default()
+			})
+		})
+		.collect()
+}
+
+// The list is XORed with a mulberry32 stream, seeded by the FNV-1a hash of its salt and chapter path.
+fn decode_pages(salt: &str, data: &str, path: &str) -> Option<Vec<String>> {
+	let mut state = format!("{salt}|{path}")
+		.bytes()
+		.fold(0x811c_9dc5_u32, |hash, byte| {
+			(hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+		});
+	let mut bytes = BASE64_STANDARD.decode(data).ok()?;
+	for byte in &mut bytes {
+		state = state.wrapping_add(0x6d2b_79f5);
+		let mut key = (state ^ (state >> 15)).wrapping_mul(state | 1);
+		key ^= key.wrapping_add((key ^ (key >> 7)).wrapping_mul(key | 61));
+		*byte ^= (key ^ (key >> 14)) as u8;
+	}
+	serde_json::from_slice(&bytes).ok()
 }
 
 pub fn details(root: &Document, key: &str) -> Result<Manga> {
