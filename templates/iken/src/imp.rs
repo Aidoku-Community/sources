@@ -132,6 +132,12 @@ pub trait Impl {
 	}
 
 	fn get_page_list(&self, params: &Params, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
+		let web_url = chapter.url.or_else(|| {
+			chapter
+				.key
+				.starts_with("/series/")
+				.then(|| format!("{}{}", params.base_url, chapter.key))
+		});
 		let key = if let Some(path) = chapter.key.strip_prefix("/series/") {
 			let (slug, chapter_slug) = path.split_once('/').ok_or(error!("Invalid chapter key"))?;
 			let chapter_slug = decode_uri(chapter_slug);
@@ -145,8 +151,45 @@ pub trait Impl {
 		} else {
 			chapter.key
 		};
-		let data: ChapterResponse =
-			helpers::get_json(params, &format!("/api/chapter?chapterId={key}"))?;
+		let url = format!("{}/api/chapter?chapterId={key}", params.api_url);
+		let response = helpers::request(params, &url)?.send()?;
+		// Sites on the newer reader serve a chapter only on its own page
+		if response.status_code() == 401 {
+			let web_url = web_url.ok_or(error!("Refresh the chapter list"))?;
+			let html = helpers::check_response(
+				Request::get(&web_url)?
+					.header("Referer", &format!("{}/", params.base_url))
+					.send()?,
+				&web_url,
+			)?
+			.get_html()?;
+			if let Some(text) = html
+				.select_first(".novel-reader-content")
+				.and_then(|content| content.html())
+			{
+				return Ok(vec![Page {
+					content: PageContent::text(markdown::parse(&text)?),
+					..Default::default()
+				}]);
+			}
+			let pages = html
+				.select(".comic-images-wrapper img")
+				.into_iter()
+				.flatten()
+				.map(|img| {
+					let src = img.attr("abs:src").filter(|src| !src.trim().is_empty());
+					Ok(Page {
+						content: PageContent::url(src.ok_or(error!("Empty page URL"))?),
+						..Default::default()
+					})
+				})
+				.collect::<Result<Vec<_>>>()?;
+			if pages.is_empty() {
+				bail!("Chapter is locked or has no pages");
+			}
+			return Ok(pages);
+		}
+		let data: ChapterResponse = helpers::check_response(response, &url)?.get_json_owned()?;
 		if data.chapter.locked() {
 			bail!("Chapter is locked");
 		}
