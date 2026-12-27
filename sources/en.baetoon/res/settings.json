@@ -1,0 +1,164 @@
+[
+	{
+		"type": "group",
+		"title": "Chapters",
+		"footer": "One Per Source keeps one upload of each chapter from every source. Blocked source names aren't case sensitive.",
+		"items": [
+			{
+				"type": "select",
+				"key": "deduplicateChapters",
+				"title": "Chapter Uploads",
+				"values": [
+					"all",
+					"source",
+					"chapter"
+				],
+				"titles": [
+					"All Uploads",
+					"One Per Source",
+					"One Per Chapter"
+				],
+				"default": "source",
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "editable-list",
+				"key": "blockedSources",
+				"title": "Blocked Sources",
+				"placeholder": "Source name",
+				"lineLimit": 1,
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Exclusions",
+		"footer": "Titles with any of these are hidden. Choosing a genre in a search shows it for that search. Author names aren't case sensitive.",
+		"items": [
+			{
+				"type": "multi-select",
+				"key": "excludedGenres",
+				"title": "Excluded Genres",
+				"values": [
+					"Action",
+					"Adventure",
+					"Boys' Love",
+					"Comedy",
+					"Crime",
+					"Demons",
+					"Drama",
+					"Ecchi",
+					"Fantasy",
+					"Girls' Love",
+					"Historical",
+					"Horror",
+					"Isekai",
+					"Josei(W)",
+					"Magic",
+					"Magical Girls",
+					"Martial Arts",
+					"Mature",
+					"Mecha",
+					"Medical",
+					"Military",
+					"Music",
+					"Mystery",
+					"Philosophical",
+					"Psychological",
+					"Romance",
+					"Sci-Fi",
+					"Seinen",
+					"Shoujo(G)",
+					"Shounen Ai",
+					"Slice of Life",
+					"Sports",
+					"Superhero",
+					"Supernatural",
+					"Thriller",
+					"Tragedy",
+					"Wuxia",
+					"Yaoi"
+				],
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "multi-select",
+				"key": "excludedTags",
+				"title": "Excluded Tags",
+				"values": [
+					"4-Koma",
+					"Adaptation",
+					"Aliens",
+					"Animals",
+					"Anthology",
+					"Award Winning",
+					"Comic",
+					"Cooking",
+					"Crossdressing",
+					"Delinquents",
+					"Doujinshi",
+					"Fan Colored",
+					"Full Color",
+					"Genderswap",
+					"Ghosts",
+					"Gore",
+					"Gyaru",
+					"Harem",
+					"Loli",
+					"Long Strip",
+					"Mafia",
+					"Manga",
+					"Manhua",
+					"Manhwa",
+					"Monster Girls",
+					"Monsters",
+					"Ninja",
+					"Office Workers",
+					"Official Colored",
+					"Oneshot",
+					"Police",
+					"Post-Apocalyptic",
+					"Reincarnation",
+					"Reverse Harem",
+					"Samurai",
+					"School Life",
+					"Self-Published",
+					"Sexual Violence",
+					"Survival",
+					"Time Travel",
+					"Traditional Games",
+					"Vampires",
+					"Video Games",
+					"Villainess",
+					"Virtual Reality",
+					"Web Comic",
+					"Zombies"
+				],
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "editable-list",
+				"key": "excludedAuthors",
+				"title": "Excluded Authors",
+				"placeholder": "Author or artist",
+				"lineLimit": 1,
+				"default": [],
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	}
+]
