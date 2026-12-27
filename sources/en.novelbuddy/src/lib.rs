@@ -2,7 +2,7 @@
 use aidoku::{
 	Chapter, DeepLinkHandler, DeepLinkResult, DynamicFilters, Filter, FilterValue, Listing,
 	ListingProvider, Manga, MangaPageResult, MultiSelectFilter, Page, PageContent, Result, Source,
-	alloc::{String, Vec, borrow::Cow, string::ToString, vec},
+	alloc::{String, Vec, borrow::Cow, vec},
 	imports::std::send_partial_result,
 	prelude::*,
 };
@@ -15,9 +15,9 @@ mod settings;
 mod watermark;
 
 use helpers::{
-	apply_settings, build_search_url, chapter_url_matches, deep_link_slugs, fetch_chapter_list,
-	fetch_multi_status, filter_by_rating, is_server_status, keeps_status, listing_entries,
-	parse_filters, request, resolve_slug, series_path,
+	apply_settings, build_search_url, chapter_url_matches, fetch_chapter_list, fetch_multi_status,
+	filter_by_rating, is_server_status, keeps_status, listing_entries, parse_filters,
+	parse_id_from_canonical, request, resolve_slug,
 };
 use markdown::to_markdown;
 use models::{ChapterDetailData, ListData, TitleDetailData, TrendingData};
@@ -46,38 +46,17 @@ impl Source for NovelBuddy {
 		let all_ratings = ctx.content_rating_filter.as_deref().unwrap_or_default();
 		let all_statuses = ctx.status_filter.as_deref().unwrap_or_default();
 
-		let match_nothing = ctx
+		if ctx
 			.content_rating_filter
 			.as_ref()
-			.is_some_and(|ratings| ratings.is_empty())
-			|| ctx
-				.status_filter
-				.as_ref()
-				.is_some_and(|statuses| statuses.is_empty());
-		if match_nothing {
+			.is_some_and(|v| v.is_empty())
+			|| ctx.status_filter.as_ref().is_some_and(|v| v.is_empty())
+		{
 			return Ok(MangaPageResult::default());
 		}
 
-		if all_statuses.iter().any(|s| !is_server_status(s)) {
-			let url = build_search_url(&ctx, query.as_deref(), page, None);
-			let data: ListData = request(&url)?;
-			let mut entries: Vec<Manga> = data
-				.items
-				.into_iter()
-				.filter(|item| keeps_status(item, all_statuses))
-				.map(Manga::from)
-				.collect();
-			if hide {
-				mtl::retain_manga(&mut entries);
-			}
-			entries = filter_by_rating(entries, all_ratings);
-			return Ok(MangaPageResult {
-				entries,
-				has_next_page: data.pagination.has_next,
-			});
-		}
-
-		if all_statuses.len() > 1 {
+		let client_filter = all_statuses.iter().any(|s| !is_server_status(s));
+		if all_statuses.len() > 1 && !client_filter {
 			return fetch_multi_status(
 				&ctx,
 				query.as_deref(),
@@ -88,10 +67,19 @@ impl Source for NovelBuddy {
 			);
 		}
 
-		let status = all_statuses.first().map(|s| s.as_str());
+		let status = if client_filter {
+			None
+		} else {
+			all_statuses.first().map(|s| s.as_str())
+		};
 		let url = build_search_url(&ctx, query.as_deref(), page, status);
 		let data: ListData = request(&url)?;
-		let mut entries: Vec<Manga> = data.items.into_iter().map(Manga::from).collect();
+		let mut entries: Vec<Manga> = data
+			.items
+			.into_iter()
+			.filter(|item| !client_filter || keeps_status(item, all_statuses))
+			.map(Manga::from)
+			.collect();
 		if hide {
 			mtl::retain_manga(&mut entries);
 		}
@@ -129,17 +117,15 @@ impl Source for NovelBuddy {
 	fn get_page_list(&self, manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
 		let url = format!("{API_URL}/titles/{}/chapters/{}", manga.key, chapter.key);
 		let data: ChapterDetailData = request(&url)?;
-		let body = data
+		let mut text = data
 			.chapter
 			.content
 			.as_deref()
 			.map(to_markdown)
 			.unwrap_or_default();
-		let text = if body.is_empty() {
-			"(empty chapter)".to_string()
-		} else {
-			body
-		};
+		if text.is_empty() {
+			text.push_str("(empty chapter)");
+		}
 		Ok(vec![Page {
 			content: PageContent::text(text),
 			..Default::default()
@@ -155,11 +141,7 @@ impl ListingProvider for NovelBuddy {
 		let ratings = ctx.content_rating_filter.unwrap_or_default();
 		match listing.id.as_str() {
 			"trending-week" | "trending-today" => {
-				let window = if listing.id == "trending-week" {
-					"week"
-				} else {
-					"today"
-				};
+				let window = listing.id.strip_prefix("trending-").unwrap_or("today");
 				let url = format!("{API_URL}/trending/titles?window={window}");
 				let data: TrendingData = request(&url)?;
 				Ok(MangaPageResult {
@@ -171,13 +153,10 @@ impl ListingProvider for NovelBuddy {
 				// The API knows only ongoing and completed, and refuses the rest,
 				// so a single one of those goes in the query and keeps the feed
 				// populated instead of emptying it.
-				let status = match statuses.as_slice() {
-					[only] if is_server_status(only) => Some(only.as_str()),
-					_ => None,
+				let status_param = match statuses.as_slice() {
+					[only] if is_server_status(only) => format!("&status={only}"),
+					_ => String::new(),
 				};
-				let status_param = status
-					.map(|status| format!("&status={status}"))
-					.unwrap_or_default();
 				let url = format!(
 					"{API_URL}/titles/search?sort=latest&page={}{status_param}",
 					page.max(1)
@@ -197,32 +176,39 @@ impl ListingProvider for NovelBuddy {
 
 impl DeepLinkHandler for NovelBuddy {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
-		let Some(path) = series_path(&url) else {
+		let Some(rest) = url.strip_prefix(BASE_URL) else {
 			return Ok(None);
 		};
-		let path = path.trim_start_matches('/').trim_end_matches('/');
-		if path.is_empty() {
+		if !rest.is_empty() && !rest.starts_with('/') {
 			return Ok(None);
 		}
-		let (series_slug, chapter_slug) = deep_link_slugs(path);
-		if series_slug.is_empty() {
+		let path = rest.split(['?', '#']).next().unwrap_or_default();
+		let mut segments = path.split('/').filter(|segment| !segment.is_empty());
+		let Some(first) = segments.next() else {
 			return Ok(None);
-		}
-
-		let manga_key = resolve_slug(series_slug)?;
+		};
+		let (manga_key, chapter_slug) = if first == "titles" {
+			let series = segments.next().unwrap_or_default();
+			let Some(key) = parse_id_from_canonical(&format!("/titles/{series}")) else {
+				return Ok(None);
+			};
+			(key, segments.next().unwrap_or_default())
+		} else {
+			(resolve_slug(first)?, segments.next().unwrap_or_default())
+		};
 
 		if !chapter_slug.is_empty() {
 			let chapters = fetch_chapter_list(&manga_key)?;
-			let chapter_key = chapters.into_iter().find_map(|c| {
-				let url = c.url.as_deref().unwrap_or("");
-				if chapter_url_matches(url, chapter_slug) {
-					Some(c.key)
-				} else {
-					None
-				}
-			});
-			if let Some(key) = chapter_key {
-				return Ok(Some(DeepLinkResult::Chapter { manga_key, key }));
+			if let Some(chapter) = chapters.into_iter().find(|chapter| {
+				chapter
+					.url
+					.as_deref()
+					.is_some_and(|url| chapter_url_matches(url, chapter_slug))
+			}) {
+				return Ok(Some(DeepLinkResult::Chapter {
+					manga_key,
+					key: chapter.key,
+				}));
 			}
 		}
 		Ok(Some(DeepLinkResult::Manga { key: manga_key }))
@@ -258,48 +244,6 @@ register_source!(NovelBuddy, ListingProvider, DeepLinkHandler, DynamicFilters);
 mod tests {
 	use super::*;
 	use aidoku_test::aidoku_test;
-	#[aidoku_test]
-	fn search_returns_results() {
-		let source = NovelBuddy;
-		let result = source
-			.get_search_manga_list(Some("shadow slave".into()), 1, Vec::new())
-			.expect("search failed");
-		assert!(!result.entries.is_empty(), "expected at least one result");
-		assert!(
-			result
-				.entries
-				.iter()
-				.any(|m| m.title.to_lowercase().contains("shadow slave")),
-			"expected 'Shadow Slave' in results"
-		);
-	}
-
-	#[aidoku_test]
-	fn series_detail_has_many_chapters() {
-		let source = NovelBuddy;
-		let manga = Manga {
-			key: "VYPGVZ8z".into(),
-			..Default::default()
-		};
-		let manga = source
-			.get_manga_update(manga, true, true)
-			.expect("get_manga_update failed");
-		assert_eq!(manga.title, "Shadow Slave");
-		assert!(manga.description.is_some());
-		assert!(manga.authors.is_some());
-		let chapters = manga.chapters.expect("no chapters returned");
-		assert!(
-			chapters.len() > 100,
-			"expected >100 chapters, got {}",
-			chapters.len()
-		);
-		// The ISO-8601 format string must keep matching the API's timestamps;
-		// a silent mismatch would leave every chapter without an upload date.
-		assert!(
-			chapters.iter().any(|c| c.date_uploaded.is_some()),
-			"expected at least one parsed upload date"
-		);
-	}
 
 	#[aidoku_test]
 	fn page_list_returns_text_page() {

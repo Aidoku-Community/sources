@@ -15,14 +15,15 @@ const SENTENCE_ENDS: &[char] = &[
 	'.', '!', '?', '\u{203C}', '\u{203D}', '\u{2047}', '\u{2048}', '\u{2049}',
 ];
 
-const MIN_LETTERS: usize = 3;
-const MIN_SEPARATORS: usize = 3;
-
 const MIN_SIDE: usize = 3;
 const MIN_DOMAIN: usize = 6;
+const MAX_EXT: usize = 8;
+
+const MIN_LETTERS: usize = 3;
+const MIN_SEPARATORS: usize = 3;
+const MAX_SPELL_SPAN: usize = 512;
 
 const MIN_FOREIGN: usize = 3;
-const MAX_SPELL_SPAN: usize = 512;
 
 fn pair_close(open: char) -> Option<char> {
 	PAIRS.iter().find(|pair| pair.0 == open).map(|pair| pair.1)
@@ -46,6 +47,15 @@ fn is_mark(ch: char) -> bool {
 
 fn is_sentence_end(ch: char) -> bool {
 	SENTENCE_ENDS.contains(&ch)
+}
+
+const SENTENCE_MIDS: &[char] = &[
+	',', ':', ';', '-', '\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2014}', '\u{2015}',
+	'\u{00B7}',
+];
+
+fn is_sentence_mark(ch: char) -> bool {
+	is_sentence_end(ch) || SENTENCE_MIDS.contains(&ch)
 }
 
 const QUOTES: &[(char, char)] = &[
@@ -131,10 +141,13 @@ fn scan_pairs(text: &[char]) -> Vec<(usize, usize)> {
 }
 
 fn pair_of(text: &[char], start: usize, end: usize) -> Option<(usize, usize)> {
-	let mut found: Vec<(usize, usize)> = scan_pairs(text)
-		.into_iter()
-		.filter(|(open, close)| *open < start && *close >= end)
-		.collect();
+	let pairs = scan_pairs(text);
+	let mut found: Vec<(usize, usize)> = Vec::with_capacity(pairs.len());
+	found.extend(
+		pairs
+			.into_iter()
+			.filter(|(open, close)| *open < start && *close >= end),
+	);
 	let mut before = start;
 	while before > 0 {
 		let ch = text[before - 1];
@@ -358,15 +371,19 @@ fn spelled_word(text: &[char], at: usize) -> Spell {
 	if letters < MIN_LETTERS || separators < MIN_SEPARATORS {
 		return Spell::Miss;
 	}
-	let run: Vec<char> = text[at..end]
-		.iter()
-		.copied()
-		.filter(|ch| ch.is_alphabetic())
-		.collect();
-	let stutter = run.iter().all(|ch| *ch == run[0]);
-	let vowels = run
-		.iter()
-		.all(|ch| matches!(ch.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u'));
+	let mut stutter = true;
+	let mut vowels = true;
+	for ch in &text[at..end] {
+		if !ch.is_alphabetic() {
+			continue;
+		}
+		if *ch != text[at] {
+			stutter = false;
+		}
+		if !matches!(ch.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u') {
+			vowels = false;
+		}
+	}
 	if stutter || vowels {
 		Spell::Miss
 	} else {
@@ -381,30 +398,24 @@ fn removal_span(text: &[char], start: usize, end: usize, base: (usize, usize)) -
 	}
 }
 
-fn narrow_pairs(text: &[char]) -> Vec<(usize, usize)> {
-	scan_pairs(text)
-		.into_iter()
-		.filter(|(open, close)| {
-			let inside = &text[open + 1..*close];
-			inside.len() == 1 && inside[0].is_alphabetic()
-		})
-		.collect()
-}
-
 fn plain_view(text: &[char]) -> (Vec<char>, Vec<usize>) {
-	let unescaped: Vec<usize> = (0..text.len())
-		.filter(|at| {
-			!(text[*at] == '\\' && text.get(at + 1).is_some_and(|ch| !ch.is_alphanumeric()))
-		})
-		.collect();
+	let mut unescaped: Vec<usize> = Vec::with_capacity(text.len());
+	for at in 0..text.len() {
+		if !(text[at] == '\\' && text.get(at + 1).is_some_and(|ch| !ch.is_alphanumeric())) {
+			unescaped.push(at);
+		}
+	}
 	let view: Vec<char> = unescaped.iter().map(|at| text[*at]).collect();
 	let mut hidden = Vec::with_capacity(view.len());
 	hidden.resize(view.len(), false);
-	for at in narrow_pairs(&view)
-		.into_iter()
-		.flat_map(|(open, close)| [open, close])
-	{
-		hidden[at] = true;
+	for at in 0..view.len() {
+		let Some(close) = pair_close(view[at]) else {
+			continue;
+		};
+		if at + 2 < view.len() && view[at + 1].is_alphabetic() && view[at + 2] == close {
+			hidden[at] = true;
+			hidden[at + 2] = true;
+		}
 	}
 	let mut plain: Vec<char> = Vec::with_capacity(text.len());
 	let mut map: Vec<usize> = Vec::with_capacity(text.len());
@@ -452,6 +463,12 @@ fn source_span(text: &[char], map: &[usize], from: usize, to: usize) -> (usize, 
 	(start, end)
 }
 
+fn foreign_letters(text: &[char]) -> usize {
+	text.iter()
+		.filter(|ch| ch.is_alphabetic() && !is_prose(**ch))
+		.count()
+}
+
 fn foreign_word(text: &[char], at: usize) -> Option<(usize, usize)> {
 	if at > 0 && text[at - 1].is_alphanumeric() {
 		return None;
@@ -464,16 +481,13 @@ fn foreign_word(text: &[char], at: usize) -> Option<(usize, usize)> {
 		return None;
 	}
 	let word = &text[at..end];
-	let foreign = word
-		.iter()
-		.filter(|ch| ch.is_alphabetic() && !is_prose(**ch))
-		.count();
+	let foreign = foreign_letters(word);
 	let letters = word.iter().filter(|ch| ch.is_alphabetic()).count();
 	let ascii = word.iter().filter(|ch| ch.is_ascii_alphabetic()).count();
 	let cjk = word
 		.iter()
 		.all(|ch| !ch.is_alphabetic() || is_prose(*ch) || is_cjk(*ch));
-	let ratio = letters >= 2 && foreign * 2 >= letters && !cjk && {
+	let ratio = letters >= 2 && foreign * 2 >= letters - 1 && !cjk && {
 		let (from, to) = sentence_span(text, at);
 		english_words_outside(text, from, to, (at, end)) <= 2
 	};
@@ -481,7 +495,12 @@ fn foreign_word(text: &[char], at: usize) -> Option<(usize, usize)> {
 		let (from, to) = sentence_span(text, at);
 		!(from..=to.min(text.len() - 1)).any(|i| is_sentence_end(text[i]))
 	};
-	((foreign >= MIN_FOREIGN) || ratio || spike).then_some((at, end))
+	let non_ascii = word
+		.iter()
+		.filter(|ch| !ch.is_ascii() && ch.is_alphabetic())
+		.count();
+	let accented = !cjk && letters >= 6 && non_ascii * 2 >= letters;
+	((foreign >= MIN_FOREIGN) || ratio || spike || accented).then_some((at, end))
 }
 
 fn english_words_outside(text: &[char], from: usize, to: usize, skip: (usize, usize)) -> usize {
@@ -528,7 +547,7 @@ fn is_prose(ch: char) -> bool {
 fn strip_with(
 	line: &str,
 	find: impl Fn(&[char], &[usize], &[char]) -> Option<(usize, usize)>,
-	base: impl Fn(&[char], usize, usize) -> (usize, usize),
+	base: impl Fn(&[char], &[usize], &[char], usize, usize) -> (usize, usize),
 ) -> String {
 	let mut text: Vec<char> = line.chars().collect();
 	loop {
@@ -536,8 +555,10 @@ fn strip_with(
 		let Some((start, end)) = find(&plain, &map, &text) else {
 			break;
 		};
-		let (from, to) = removal_span(&plain, start, end, base(&plain, start, end));
-		let (from, to) = source_span(&text, &map, from, to);
+		let base_span = base(&plain, &map, &text, start, end);
+		let span = removal_span(&plain, start, end, base_span);
+		let pair_taken = span != base_span;
+		let (from, to) = source_span(&text, &map, span.0, span.1);
 		if to <= from {
 			break;
 		}
@@ -546,9 +567,28 @@ fn strip_with(
 			.enumerate()
 			.any(|(i, ch)| is_sentence_end(*ch) && closes_sentence(&text, from + i))
 			|| is_sentence_end(text[to - 1]);
-		text.drain(from..to);
+		let mut at = from;
+		let mut to = to;
+		let mut removed = false;
+		while at < to {
+			if text[at] == IMAGE_HOLD {
+				at += 1;
+				continue;
+			}
+			let stop = text[at..to]
+				.iter()
+				.position(|ch| *ch == IMAGE_HOLD)
+				.map_or(to, |rel| at + rel);
+			text.drain(at..stop);
+			to -= stop - at;
+			removed = true;
+			at = stop;
+		}
+		if !removed {
+			break;
+		}
 		let resume = squash(&mut text, from);
-		if consumed_end {
+		if consumed_end || pair_taken {
 			continue;
 		}
 		let Some(open) = (resume..text.len()).find(|&at| !text[at].is_whitespace()) else {
@@ -566,14 +606,14 @@ fn strip_with(
 }
 
 fn strip_foreign(line: &str) -> String {
+	if !line.chars().any(|ch| !is_prose(ch)) {
+		return line.into();
+	}
 	strip_with(
 		line,
 		|plain, _, _| (0..plain.len()).find_map(|at| foreign_word(plain, at)),
-		|plain, start, end| {
-			let foreign = plain[start..end]
-				.iter()
-				.filter(|ch| ch.is_alphabetic() && !is_prose(**ch))
-				.count();
+		|plain, _, _, start, end| {
+			let foreign = foreign_letters(&plain[start..end]);
 			let (from, to) = sentence_span(plain, start);
 			let words = english_words_outside(plain, from, to, (start, end));
 			if foreign < MIN_FOREIGN || words <= 3 {
@@ -599,15 +639,19 @@ fn strip_spelled(line: &str) -> String {
 			}
 			None
 		},
-		spelled_span,
+		|plain, _, _, start, end| spelled_span(plain, start, end),
 	)
 }
 
-pub fn first_site(plain: &[char], map: &[usize], source: &[char]) -> Option<(usize, usize)> {
-	let kept: Vec<usize> = (0..plain.len())
-		.filter(|at| !matches!(plain[*at], '(' | ')'))
-		.collect();
-	let view: Vec<char> = kept.iter().map(|at| plain[*at]).collect();
+fn first_site(plain: &[char], map: &[usize], source: &[char]) -> Option<(usize, usize)> {
+	let mut kept: Vec<usize> = Vec::with_capacity(plain.len());
+	let mut view: Vec<char> = Vec::with_capacity(plain.len());
+	for (at, ch) in plain.iter().enumerate() {
+		if !matches!(ch, '(' | ')') {
+			kept.push(at);
+			view.push(*ch);
+		}
+	}
 	let mut search_from = 0;
 	while let Some((v_start, v_dot, v_end)) =
 		(search_from..view.len()).find_map(|at| dot_site(&view, at))
@@ -625,6 +669,29 @@ pub fn first_site(plain: &[char], map: &[usize], source: &[char]) -> Option<(usi
 		}
 		let start = kept[v_start];
 		let end = kept[v_end - 1] + 1;
+		let mut linked = plain[start..end].windows(2).any(|pair| pair == [']', '(']);
+		if !linked {
+			let mut probe = start;
+			let mut depth = 0;
+			while probe > 0 {
+				let prev = plain[probe - 1];
+				if prev == ')' {
+					depth += 1;
+				} else if prev == '(' {
+					if depth > 0 {
+						depth -= 1;
+					} else if probe >= 2 && plain[probe - 2] == ']' {
+						linked = true;
+						break;
+					}
+				}
+				probe -= 1;
+			}
+		}
+		if linked {
+			search_from = v_dot + 1;
+			continue;
+		}
 		return Some((start, end));
 	}
 	None
@@ -637,11 +704,7 @@ fn dot_site(view: &[char], dot: usize) -> Option<(usize, usize, usize)> {
 	let mut start = dot;
 	while start > 0 {
 		let ch = view[start - 1];
-		let wrap = ch == '<'
-			|| ch == '>'
-			|| QUOTES
-				.iter()
-				.any(|(open, close)| ch == *open || ch == *close);
+		let wrap = matches!(ch, '<' | '>') || is_quote(ch);
 		if ch.is_whitespace() || ch == '.' || wrap {
 			break;
 		}
@@ -654,8 +717,13 @@ fn dot_site(view: &[char], dot: usize) -> Option<(usize, usize, usize)> {
 	{
 		domain = &view[start + offset + 3..dot];
 	}
+	let letters = domain
+		.iter()
+		.filter(|ch| ch.is_alphabetic())
+		.take(MIN_SIDE)
+		.count();
 	if domain.len() < MIN_DOMAIN
-		|| domain.iter().filter(|ch| ch.is_alphabetic()).count() < MIN_SIDE
+		|| letters < MIN_SIDE
 		|| !domain
 			.iter()
 			.all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '\\' | '/'))
@@ -663,7 +731,7 @@ fn dot_site(view: &[char], dot: usize) -> Option<(usize, usize, usize)> {
 		return None;
 	}
 	let mut first_at = dot + 1;
-	while matches!(view.get(first_at), Some('(') | Some(')') | Some('\\')) {
+	while view.get(first_at) == Some(&'\\') {
 		first_at += 1;
 	}
 	let first = *view.get(first_at)?;
@@ -671,15 +739,14 @@ fn dot_site(view: &[char], dot: usize) -> Option<(usize, usize, usize)> {
 		return None;
 	}
 	let mut end = first_at + 1;
-	while end < view.len() && (view[end].is_alphanumeric() || matches!(view[end], '(' | ')' | '\\'))
-	{
+	while end < view.len() && (view[end].is_alphanumeric() || view[end] == '\\') {
 		end += 1;
 	}
-	while end > first_at && matches!(view[end - 1], '(' | ')' | '\\') {
+	while end > first_at && view[end - 1] == '\\' {
 		end -= 1;
 	}
 	let y_len = end - first_at;
-	if y_len < MIN_SIDE && !(y_len == 2 && view.get(end) == Some(&'/')) {
+	if !(MIN_SIDE..=MAX_EXT).contains(&y_len) && !(y_len == 2 && view.get(end) == Some(&'/')) {
 		return None;
 	}
 	Some((start, dot, end))
@@ -687,10 +754,12 @@ fn dot_site(view: &[char], dot: usize) -> Option<(usize, usize, usize)> {
 
 fn sentence_span(text: &[char], at: usize) -> (usize, usize) {
 	let mut start = 0;
+	let mut quotes_before = text[..at].iter().filter(|ch| **ch == '"').count();
 	for candidate in (0..at).rev() {
-		if text[candidate] == '"'
-			&& text[..candidate].iter().filter(|ch| **ch == '"').count() % 2 == 1
-		{
+		if text[candidate] == '"' {
+			quotes_before -= 1;
+		}
+		if text[candidate] == '"' && quotes_before % 2 == 1 {
 			start = candidate + 1;
 			while start < text.len() && text[start].is_whitespace() {
 				start += 1;
@@ -746,58 +815,225 @@ fn sentence_base(plain: &[char], start: usize) -> (usize, usize) {
 }
 
 fn strip_site(line: &str) -> String {
-	strip_with(line, first_site, |plain, start, _| {
+	strip_with(line, first_site, |plain, map, source, start, end| {
+		if let Some(dot) = glued_credit(plain, map, source, start, end) {
+			return (dot + 1, end);
+		}
 		sentence_base(plain, start)
 	})
 }
 
+fn glued_credit(
+	plain: &[char],
+	map: &[usize],
+	source: &[char],
+	start: usize,
+	end: usize,
+) -> Option<usize> {
+	let rel = plain[start..end].iter().position(|ch| *ch == '.')?;
+	let dot = start + rel;
+	let domain = &plain[start..dot];
+	let ext = &plain[dot + 1..end];
+	if !ext.iter().any(|ch| ch.is_alphabetic() && !is_prose(*ch)) {
+		return None;
+	}
+	if domain.iter().any(|ch| ch.is_alphabetic() && !is_prose(*ch)) {
+		return None;
+	}
+	let src_start = map.get(start).copied().unwrap_or(source.len());
+	let src_dot = map.get(dot).copied().unwrap_or(source.len());
+	let mut domain_src = &source[src_start..src_dot];
+	if domain_src.last() != Some(&'\\') {
+		return None;
+	}
+	domain_src = &domain_src[..domain_src.len() - 1];
+	if domain_src.iter().any(|ch| matches!(ch, '\\' | '(' | ')')) {
+		return None;
+	}
+	if plain[end..].iter().any(|ch| !ch.is_whitespace()) {
+		return None;
+	}
+	let mut probe = src_start;
+	while probe > 0 && source[probe - 1].is_whitespace() {
+		probe -= 1;
+	}
+	if probe == 0 || is_sentence_end(source[probe - 1]) {
+		return None;
+	}
+	Some(dot)
+}
+
+fn is_quote(ch: char) -> bool {
+	QUOTES
+		.iter()
+		.any(|(open, close)| *open == ch || *close == ch)
+}
+
+fn is_frame_mark(ch: char) -> bool {
+	!ch.is_alphanumeric()
+		&& !ch.is_whitespace()
+		&& ch != IMAGE_HOLD
+		&& !is_pair_mark(ch)
+		&& !is_quote(ch)
+}
+fn is_exotic_mark(ch: char) -> bool {
+	!ch.is_alphanumeric() && ch != IMAGE_HOLD && !is_prose(ch)
+}
+
+fn framed(text: &[char]) -> Option<(usize, usize)> {
+	let skip_ws = |from: usize| {
+		from + text[from..]
+			.iter()
+			.take_while(|ch| ch.is_whitespace())
+			.count()
+	};
+	let mut at = 0;
+	while at < text.len() {
+		let mark = text[at];
+		if !is_frame_mark(mark) {
+			at += 1;
+			continue;
+		}
+		let left_end = at + text[at..].iter().take_while(|ch| **ch == mark).count();
+		let word_at = skip_ws(left_end);
+		let word_end = word_at
+			+ text[word_at..]
+				.iter()
+				.take_while(|ch| ch.is_alphanumeric())
+				.count();
+		let frame = if word_end > word_at {
+			let word = &text[word_at..word_end];
+			let foreign = foreign_letters(word);
+			let ascii = word.iter().filter(|ch| ch.is_ascii_alphabetic()).count();
+			let close_at = skip_ws(word_end);
+			(foreign > 0 && ascii >= foreign && !is_sentence_mark(mark))
+				.then(|| text.get(close_at).copied())
+				.flatten()
+				.filter(|close| is_frame_mark(*close) && !is_sentence_mark(*close))
+				.map(|close| (close_at, close))
+		} else if word_at > left_end && is_exotic_mark(mark) && text.get(word_at) == Some(&mark) {
+			Some((word_at, mark))
+		} else {
+			None
+		};
+		if let Some((close_at, close)) = frame {
+			let close_end = close_at
+				+ text[close_at..]
+					.iter()
+					.take_while(|ch| **ch == close)
+					.count();
+			return Some((at, close_end));
+		}
+		at = left_end;
+	}
+	None
+}
+
+fn strip_framed(line: &str) -> String {
+	if !line.chars().any(|ch| !is_prose(ch)) {
+		return line.into();
+	}
+	strip_with(
+		line,
+		|plain, _, _| framed(plain),
+		|_, _, _, start, end| (start, end),
+	)
+}
+
+const IMAGE_HOLD: char = '\u{FFFC}';
+
 pub fn strip(block: &str) -> String {
-	let lines: Vec<&str> = block.lines().collect();
+	let (view, images) = hold_images(block);
+	let stripped = strip_lines(&view);
+	let released = release_images(&stripped, &images);
+	if released.trim().is_empty() && !images.is_empty() {
+		return images.join("\n\n");
+	}
+	released
+}
+
+fn hold_images(block: &str) -> (String, Vec<String>) {
+	let mut view = String::new();
+	let mut images: Vec<String> = Vec::new();
+	let mut rest = block;
+	while let Some(at) = rest.find("![](") {
+		let end = rest[at..]
+			.find(')')
+			.map_or(rest.len(), |close| at + close + 1);
+		view.push_str(&rest[..at]);
+		view.push(IMAGE_HOLD);
+		images.push(String::from(&rest[at..end]));
+		rest = &rest[end..];
+	}
+	view.push_str(rest);
+	(view, images)
+}
+
+fn release_images(view: &str, images: &[String]) -> String {
+	let mut released = String::new();
+	let mut next = images.iter();
+	for c in view.chars() {
+		if c == IMAGE_HOLD
+			&& let Some(image) = next.next()
+		{
+			released.push_str(image);
+			continue;
+		}
+		released.push(c);
+	}
+	released
+}
+
+fn strip_lines(block: &str) -> String {
 	let mut kept: Vec<String> = Vec::new();
-	for (at, line) in lines.iter().enumerate() {
+	for line in block.lines() {
 		let bytes = line.as_bytes();
 		let mut split = 0usize;
-		loop {
-			let start = split;
-			while split < bytes.len() && bytes[split] == b'>' {
-				split += 1;
+		while let Some(&byte) = bytes.get(split) {
+			match byte {
+				b'>' | b' ' => split += 1,
+				b'-' | b'*' | b'+' if bytes.get(split + 1) == Some(&b' ') => split += 1,
+				_ => break,
 			}
-			while split < bytes.len() && bytes[split] == b' ' {
-				split += 1;
-			}
-			if split > start {
-				continue;
-			}
-			if split + 1 < bytes.len()
-				&& matches!(bytes[split], b'-' | b'*' | b'+')
-				&& bytes[split + 1] == b' '
-			{
-				split += 1;
-				while split < bytes.len() && bytes[split] == b' ' {
-					split += 1;
-				}
-				continue;
-			}
-			break;
 		}
-		let (marker, body) = line.split_at(split);
-		let cleaned = strip_foreign(&strip_spelled(&strip_site(body)));
+		let (mut marker, body) = line.split_at(split);
+		let mut cleaned = strip_framed(&strip_foreign(&strip_spelled(&strip_site(body))));
 		if cleaned == body {
-			kept.push((*line).into());
-			continue;
+			let raw = strip_framed(line);
+			if raw == line {
+				kept.push(line.into());
+				continue;
+			}
+			marker = "";
+			cleaned = raw;
+		} else if !marker.is_empty() {
+			let mut joined = String::from(marker);
+			joined.push_str(&cleaned);
+			let framed = strip_framed(&joined);
+			if framed != joined {
+				marker = "";
+				cleaned = framed;
+			}
 		}
-		let mut cleaned = String::from(cleaned.trim());
-		if cleaned.is_empty() {
+		let cleaned = cleaned.trim();
+		if cleaned.is_empty()
+			|| !cleaned
+				.chars()
+				.any(|ch| ch.is_alphanumeric() || ch == IMAGE_HOLD)
+		{
 			continue;
-		}
-		if line.ends_with("  ") && at + 1 < lines.len() {
-			cleaned.push_str("  ");
 		}
 		let mut joined = String::from(marker);
-		joined.push_str(&cleaned);
+		joined.push_str(cleaned);
+		if line.ends_with("  ") {
+			joined.push_str("  ");
+		}
 		kept.push(joined);
 	}
-	kept.join("\n").trim_end().into()
+	let mut out = kept.join("\n");
+	let end = out.trim_end().len();
+	out.truncate(end);
+	out
 }
 
 #[cfg(test)]
