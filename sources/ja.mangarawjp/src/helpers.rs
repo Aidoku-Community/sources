@@ -11,6 +11,16 @@ pub fn clean_title(title: String) -> String {
 	title
 }
 
+// reads the number an inline script assigns, ex: window.MangaId =  133 ;
+pub fn read_window_number(data: &str, name: &str, fractional: bool) -> Option<String> {
+	let after = &data[data.find(name)? + name.len()..];
+	let value = after[after.find('=')? + 1..].trim_start();
+	let end = value
+		.find(|c: char| !c.is_ascii_digit() && !(fractional && c == '.'))
+		.unwrap_or(value.len());
+	(end > 0).then(|| value[..end].into())
+}
+
 // chapter text looks like 【第N話】
 pub fn extract_ch_number(s: &str) -> Option<f32> {
 	let dai = '第';
