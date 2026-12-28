@@ -2,7 +2,7 @@
 use aidoku::{Source, prelude::*};
 use mangathemesia::{Impl, MangaThemesia, Params};
 
-const BASE_URL: &str = "https://lagoonscans.net";
+const BASE_URL: &str = "https://lagoonscans.com";
 
 struct LagoonScans;
 
