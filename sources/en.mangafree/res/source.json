@@ -1,9 +1,12 @@
 {
 	"info": {
 		"id": "en.mangafree",
-		"name": "MangaFree",
-		"version": 1,
-		"url": "https://mangafree.info",
+		"name": "Eggplants",
+		"altNames": [
+			"MangaFree"
+		],
+		"version": 2,
+		"url": "https://eggplants.net",
 		"contentRating": 2,
 		"languages": [
 			"en"
