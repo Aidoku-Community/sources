@@ -1,0 +1,35 @@
+{
+	"info": {
+		"id": "en.paradisescans",
+		"name": "Paradise Scans",
+		"version": 1,
+		"url": "https://paradisescans.com",
+		"contentRating": 2,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.7.1"
+	},
+	"listings": [
+		{
+			"id": "featured",
+			"name": "Featured Stories"
+		},
+		{
+			"id": "new",
+			"name": "New Series"
+		},
+		{
+			"id": "latest",
+			"name": "Latest Updates"
+		},
+		{
+			"id": "free",
+			"name": "Free to Start"
+		},
+		{
+			"id": "completed",
+			"name": "Binge from Start to Finish"
+		}
+	]
+}
