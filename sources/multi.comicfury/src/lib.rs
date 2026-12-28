@@ -186,7 +186,10 @@ impl DeepLinkHandler for ComicFury {
 		};
 
 		let mut segments = path.split('/');
-		let manga_key = segments.next().unwrap_or_default().into();
+		let Some(manga_key) = segments.next().filter(|key| !key.is_empty()) else {
+			return Ok(None);
+		};
+		let manga_key = manga_key.into();
 		Ok(Some(match (segments.next(), segments.next()) {
 			// "first" and "last" are also valid here
 			(Some("comics"), Some(id)) if id.parse::<i32>().is_ok() => DeepLinkResult::Chapter {
