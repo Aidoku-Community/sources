@@ -1,22 +1,23 @@
 #![no_std]
 mod helpers;
 mod home;
+mod models;
 mod rsc;
 mod settings;
-mod tokens;
 
 use aidoku::{
 	Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, ImageRequestProvider, Listing,
-	ListingProvider, Manga, MangaPageResult, Page, PageContent, PageContext, Result, Source,
-	alloc::{String, Vec, vec},
-	imports::net::Request,
+	ListingProvider, Manga, MangaPageResult, Page, PageContext, Result, Source,
+	alloc::{String, Vec, string::ToString, vec},
+	helpers::uri::QueryParameters,
+	imports::{net::Request, std::send_partial_result},
 	prelude::*,
 };
-use helpers::{
-	BASE_URL, build_request, decode_reader_tokens, extract_reader_tokens, fetch_doc, page_catalog,
-	parse_catalog, parse_comic_href, parse_series_chapters, parse_series_details, series_card,
-	sort_catalog,
-};
+use core::cmp::Reverse;
+use helpers::{catalogue, chapters, details, fetch, novels, pages, parse_comic_url, series_url};
+
+const BASE_URL: &str = "https://templecomic.com";
+const PAGE_SIZE: usize = 24;
 
 struct TempleScan;
 
@@ -31,67 +32,87 @@ impl Source for TempleScan {
 		page: i32,
 		filters: Vec<FilterValue>,
 	) -> Result<MangaPageResult> {
-		if let Some((slug, _)) = query
-			.as_deref()
-			.and_then(|q| q.strip_prefix(BASE_URL))
-			.and_then(parse_comic_href)
-			&& let Ok(doc) = fetch_doc(&format!("{BASE_URL}/comic/{slug}"))
-			&& let Some(manga) = series_card(&doc, slug)
-		{
-			return Ok(MangaPageResult {
-				entries: vec![manga],
-				has_next_page: false,
-			});
-		}
-
-		let query = query.map(|q| q.to_ascii_lowercase());
+		let query = query.map(|query| {
+			parse_comic_url(&query).map_or_else(|| query.to_lowercase(), |(key, _)| key)
+		});
 		let mut sort = 0;
-		let mut ascending = false;
 		let mut status = None;
+		let mut genres = Vec::new();
+		let mut only_novels = false;
 		for filter in filters {
 			match filter {
-				FilterValue::Sort {
-					index,
-					ascending: asc,
-					..
-				} => {
-					sort = index;
-					ascending = asc;
-				}
-				FilterValue::Select { id, value } if id == "status" && !value.is_empty() => {
-					status = Some(value);
-				}
+				FilterValue::Sort { index, .. } => sort = index,
+				FilterValue::Select { id, value } if !value.is_empty() => match id.as_str() {
+					"type" => only_novels = true,
+					"status" => status = Some(value),
+					_ => {}
+				},
+				FilterValue::MultiSelect { id, included, .. } if id == "genre" => genres = included,
 				_ => {}
 			}
 		}
-		let doc = fetch_doc(&format!("{BASE_URL}/comics"))?;
-		let mut items = parse_catalog(&doc);
-		if items.is_empty() {
-			bail!("No series catalog found on Temple Scan");
-		}
-		items.retain(|series| {
-			if let Some(ref q) = query {
-				let title = series.title.to_ascii_lowercase();
-				let alt = series
-					.alternative_names
-					.as_deref()
-					.map(str::to_ascii_lowercase);
-				if !title.contains(q) && !alt.is_some_and(|a| a.contains(q)) {
-					return false;
+
+		if only_novels {
+			let mut qs = QueryParameters::new();
+			qs.push_encoded("page", Some(&page.to_string()));
+			if status.is_some() {
+				qs.push("status", status.as_deref());
+			}
+			match sort {
+				1 => qs.push_encoded("sort", Some("created")),
+				2 => qs.push_encoded("sort", Some("trending")),
+				3 => {
+					qs.push_encoded("sort", Some("title"));
+					qs.push_encoded("order", Some("asc"));
 				}
+				_ => {}
 			}
-			if let Some(ref want) = status
-				&& !series
-					.status
-					.as_deref()
-					.is_some_and(|s| s.eq_ignore_ascii_case(want))
-			{
-				return false;
+			for genre in &genres {
+				qs.push("tags", Some(genre));
 			}
-			true
+			let mut novels = novels(&qs)?;
+			// The site's page size, with an ad in the 24th place.
+			let has_next_page = novels.len() == 23;
+			if let Some(query) = query {
+				novels.retain(|novel| novel.matches(&query));
+			}
+			return Ok(MangaPageResult {
+				entries: novels.into_iter().map(Into::into).collect(),
+				has_next_page,
+			});
+		}
+
+		// The site sends its whole catalogue and searches, filters and sorts it in the browser.
+		let mut comics = catalogue()?;
+		if let Some(query) = query {
+			comics.extend(novels(&QueryParameters::new())?);
+			comics.retain(|comic| comic.matches(&query));
+		}
+		comics.retain(|comic| {
+			(status.is_none() || comic.status == status)
+				&& genres
+					.iter()
+					.all(|genre| comic.tags().any(|tag| tag == genre))
 		});
-		sort_catalog(&mut items, sort, ascending);
-		Ok(page_catalog(items, page))
+		// Dates are ISO timestamps, so they sort as text.
+		match sort {
+			1 => comics.sort_unstable_by(|a, b| b.created_at.cmp(&a.created_at)),
+			2 => comics.sort_unstable_by_key(|comic| Reverse(comic.total_views)),
+			3 => comics.sort_by_cached_key(|comic| comic.title.trim().to_lowercase()),
+			_ => comics.sort_unstable_by(|a, b| b.update_chapter.cmp(&a.update_chapter)),
+		}
+
+		let start = (page as usize - 1) * PAGE_SIZE;
+		let has_next_page = comics.len() > start + PAGE_SIZE;
+		Ok(MangaPageResult {
+			entries: comics
+				.into_iter()
+				.skip(start)
+				.take(PAGE_SIZE)
+				.map(Into::into)
+				.collect(),
+			has_next_page,
+		})
 	}
 
 	fn get_manga_update(
@@ -100,56 +121,20 @@ impl Source for TempleScan {
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
-		let doc = fetch_doc(&format!("{BASE_URL}/comic/{}", manga.key))?;
 		if needs_details {
-			parse_series_details(&doc, &mut manga)?;
+			manga.copy_from(details(&fetch(&series_url(&manga.key))?)?);
+			if needs_chapters {
+				send_partial_result(&manga);
+			}
 		}
 		if needs_chapters {
-			manga.chapters = Some(parse_series_chapters(
-				&doc,
-				&manga.key,
-				settings::show_locked_chapters(),
-			));
+			manga.chapters = Some(chapters(&manga.key)?);
 		}
 		Ok(manga)
 	}
 
 	fn get_page_list(&self, manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		let doc = fetch_doc(&format!("{BASE_URL}/comic/{}/{}", manga.key, chapter.key))?;
-		if doc.select("main p").into_iter().flatten().any(|p| {
-			p.text()
-				.is_some_and(|t| t.to_ascii_lowercase().contains("chapter is early access"))
-		}) {
-			bail!("This chapter is early access for subscribers on Temple Scan");
-		}
-
-		let Some(reader) = extract_reader_tokens(&doc) else {
-			bail!("No pages found for chapter {}", chapter.key);
-		};
-		let urls = match decode_reader_tokens(&reader.tokens, tokens::SEED) {
-			Some(urls) => urls,
-			None => {
-				let Some((module, chunk)) = reader.script else {
-					bail!("Temple Scan changed its reader encoding");
-				};
-				let body = build_request(&format!("{BASE_URL}/_next/{chunk}"))?.string()?;
-				let Some(seed) = tokens::seed_from_chunk(&body, module) else {
-					bail!("Temple Scan changed its reader encoding");
-				};
-				decode_reader_tokens(&reader.tokens, &seed)
-					.ok_or_else(|| error!("Temple Scan changed its reader encoding"))?
-			}
-		};
-		if urls.is_empty() {
-			bail!("No pages found for chapter {}", chapter.key);
-		}
-		Ok(urls
-			.into_iter()
-			.map(|url| Page {
-				content: PageContent::url(url),
-				..Default::default()
-			})
-			.collect())
+		pages(&manga.key, &chapter.key)
 	}
 }
 
@@ -158,7 +143,7 @@ impl ListingProvider for TempleScan {
 		let index = match listing.id.as_str() {
 			"updated" => 0,
 			"created" => 1,
-			"views" => 3,
+			"views" => 2,
 			_ => bail!("Unknown listing"),
 		};
 		self.get_search_manga_list(
@@ -181,19 +166,12 @@ impl ImageRequestProvider for TempleScan {
 
 impl DeepLinkHandler for TempleScan {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
-		let Some(path) = url.strip_prefix(BASE_URL) else {
-			return Ok(None);
-		};
-		let Some((slug, chapter)) = parse_comic_href(path) else {
-			return Ok(None);
-		};
-		Ok(Some(match chapter {
-			Some(key) => DeepLinkResult::Chapter {
-				manga_key: slug,
-				key,
-			},
-			None => DeepLinkResult::Manga { key: slug },
-		}))
+		Ok(
+			parse_comic_url(&url).map(|(manga_key, chapter)| match chapter {
+				Some(key) => DeepLinkResult::Chapter { manga_key, key },
+				None => DeepLinkResult::Manga { key: manga_key },
+			}),
+		)
 	}
 }
 

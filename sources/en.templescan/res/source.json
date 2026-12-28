@@ -2,18 +2,18 @@
 	"info": {
 		"id": "en.templescan",
 		"name": "Temple Scan",
-		"version": 1,
-		"url": "https://templetoons.com",
+		"version": 2,
+		"url": "https://templecomic.com",
 		"contentRating": 2,
 		"languages": [
 			"en"
 		],
-		"minAppVersion": "0.7.1"
+		"minAppVersion": "0.8.3"
 	},
 	"listings": [
 		{
 			"id": "views",
-			"name": "Trending"
+			"name": "Most Viewed"
 		},
 		{
 			"id": "updated",

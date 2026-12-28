@@ -2,13 +2,25 @@
 	{
 		"type": "sort",
 		"id": "sort",
-		"title": "Order by",
-		"canAscend": true,
+		"canAscend": false,
 		"options": [
-			"Update Chapter",
-			"Created At",
-			"Title",
-			"Trending"
+			"Latest update",
+			"Recently added",
+			"Most viewed",
+			"Title A-Z"
+		]
+	},
+	{
+		"type": "select",
+		"id": "type",
+		"title": "Type",
+		"options": [
+			"Comics",
+			"Novels"
+		],
+		"ids": [
+			"",
+			"novel"
 		]
 	},
 	{
@@ -18,18 +30,67 @@
 		"options": [
 			"All",
 			"Ongoing",
-			"Hiatus",
 			"Completed",
+			"Hiatus",
 			"Canceled",
 			"Dropped"
 		],
 		"ids": [
 			"",
 			"Ongoing",
-			"Hiatus",
 			"Completed",
+			"Hiatus",
 			"Canceled",
 			"Dropped"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "genre",
+		"title": "Genre",
+		"isGenre": true,
+		"canExclude": false,
+		"options": [
+			"+18",
+			"Action",
+			"Adventure",
+			"Age Gap",
+			"Apocalypse",
+			"Arranged Marriage",
+			"Boys Love",
+			"Childhood Friends",
+			"Comedy",
+			"Contract Relationship",
+			"Difference in status",
+			"Drama",
+			"Ecchi",
+			"Fantasia",
+			"Girls Love",
+			"Harem",
+			"Historical",
+			"Horror",
+			"Isekai",
+			"Josei",
+			"Love Triangle",
+			"Mafia",
+			"Military",
+			"Mystery",
+			"Office Romance",
+			"Original novel",
+			"Psychological",
+			"Regression",
+			"Reincarnation",
+			"Revenge",
+			"Romance",
+			"Royalty",
+			"School Life",
+			"Seinen",
+			"Serial",
+			"Shoujo",
+			"Slice of Life",
+			"Supernatural",
+			"Thriller",
+			"Tragedy"
 		]
 	}
 ]
