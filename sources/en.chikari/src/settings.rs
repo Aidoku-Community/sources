@@ -15,29 +15,23 @@ pub fn hidden_genres() -> Vec<String> {
 }
 
 pub fn type_filters() -> Vec<&'static str> {
-	known_values(
-		defaults_get::<Vec<String>>(TYPES_KEY)
-			.as_deref()
-			.unwrap_or_default(),
-		TYPES,
-	)
+	selected(TYPES_KEY, TYPES)
 }
 
 pub fn status_filter() -> Vec<&'static str> {
-	known_values(
-		defaults_get::<Vec<String>>(STATUS_KEY)
-			.as_deref()
-			.unwrap_or_default(),
-		STATUS,
-	)
+	selected(STATUS_KEY, STATUS)
 }
 
 pub fn content_rating_filter() -> Vec<&'static str> {
+	selected(CONTENT_RATING_KEY, CONTENT_RATINGS)
+}
+
+fn selected(key: &str, known: &[&'static str]) -> Vec<&'static str> {
 	known_values(
-		defaults_get::<Vec<String>>(CONTENT_RATING_KEY)
+		defaults_get::<Vec<String>>(key)
 			.as_deref()
 			.unwrap_or_default(),
-		CONTENT_RATINGS,
+		known,
 	)
 }
 
@@ -52,7 +46,7 @@ pub fn hide_mtl() -> bool {
 	defaults_get::<bool>(HIDE_MTL_KEY).unwrap_or(false)
 }
 
-fn known_values(values: &[String], known: &[&'static str]) -> Vec<&'static str> {
+pub(crate) fn known_values(values: &[String], known: &[&'static str]) -> Vec<&'static str> {
 	values
 		.iter()
 		.filter_map(|value| {
