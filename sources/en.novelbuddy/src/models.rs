@@ -41,19 +41,13 @@ pub struct TrendingData {
 pub struct TitleListItem {
 	pub id: String,
 	pub name: String,
-	#[serde(default)]
 	pub slug: Option<String>,
-	#[serde(default)]
 	pub cover: Option<String>,
-	#[serde(default)]
 	pub status: Option<String>,
-	#[serde(default)]
-	pub is_mtl: bool,
 	#[serde(default)]
 	pub is_adult: bool,
 	#[serde(default)]
 	pub genres: Vec<NamedSlug>,
-	#[serde(default)]
 	pub genre_slugs: Option<String>,
 }
 
@@ -66,13 +60,9 @@ pub struct TitleDetailData {
 pub struct TitleDetail {
 	pub id: String,
 	pub name: String,
-	#[serde(default)]
 	pub slug: Option<String>,
-	#[serde(default)]
 	pub summary: Option<String>,
-	#[serde(default)]
 	pub cover: Option<String>,
-	#[serde(default)]
 	pub status: Option<String>,
 	#[serde(default)]
 	pub genres: Vec<NamedSlug>,
@@ -89,7 +79,6 @@ pub struct TitleDetail {
 #[derive(Deserialize)]
 pub struct NamedSlug {
 	pub name: String,
-	#[serde(default)]
 	pub slug: Option<String>,
 }
 
@@ -102,9 +91,7 @@ pub struct ChapterListData {
 pub struct ChapterListItem {
 	pub id: String,
 	pub name: String,
-	#[serde(default)]
 	pub url: Option<String>,
-	#[serde(default)]
 	pub updated_at: Option<String>,
 }
 
@@ -115,7 +102,6 @@ pub struct ChapterDetailData {
 
 #[derive(Deserialize)]
 pub struct ChapterDetail {
-	#[serde(default)]
 	pub content: Option<String>,
 }
 

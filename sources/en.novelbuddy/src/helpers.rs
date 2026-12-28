@@ -1,6 +1,6 @@
 use aidoku::{
 	AidokuError, Chapter, ContentRating, FilterValue, Manga, MangaPageResult, MangaStatus, Result,
-	alloc::{String, Vec, string::ToString},
+	alloc::{String, Vec, collections::BTreeSet, string::ToString},
 	helpers::uri::QueryParameters,
 	imports::{html::Html, net::Request, std::parse_date},
 	prelude::*,
@@ -21,14 +21,14 @@ pub fn request<T: DeserializeOwned>(url: &str) -> Result<T> {
 	let response = Request::get(url)?
 		.header("User-Agent", USER_AGENT)
 		.header("Accept", "application/json, text/plain, */*")
-		.header("Referer", "https://novelbuddy.me/")
+		.header("Referer", &format!("{BASE_URL}/"))
 		.header("Origin", BASE_URL)
 		.json_owned::<ApiResponse<T>>()?;
 	if !response.success {
-		let msg = response
-			.message
-			.unwrap_or_else(|| "API request failed".into());
-		bail!("{msg}");
+		bail!(
+			"{}",
+			response.message.as_deref().unwrap_or("API request failed")
+		);
 	}
 	response.data.ok_or_else(|| error!("API returned no data"))
 }
@@ -101,30 +101,27 @@ pub fn resolve_slug(slug: &str) -> Result<String> {
 
 impl From<TitleListItem> for Manga {
 	fn from(item: TitleListItem) -> Self {
-		let slug = item.slug.as_deref().unwrap_or("");
-		let url = if slug.is_empty() {
-			None
-		} else {
-			Some(format!("{BASE_URL}/{slug}"))
-		};
+		let url = item
+			.slug
+			.as_deref()
+			.filter(|slug| !slug.is_empty())
+			.map(|slug| format!("{BASE_URL}/{slug}"));
 		let mut genre_names: Vec<String> = item.genres.into_iter().map(|g| g.name).collect();
 		if let Some(slugs) = item.genre_slugs {
 			for slug in slugs.split(',').map(str::trim).filter(|s| !s.is_empty()) {
 				genre_names.push(slug.into());
 			}
 		}
-		let content_rating = content_rating(item.is_adult, &genre_names);
 		let status = item
 			.status
 			.as_deref()
-			.map(parse_status)
-			.unwrap_or(MangaStatus::Unknown);
+			.map_or(MangaStatus::Unknown, parse_status);
 		Manga {
 			key: item.id,
 			title: item.name,
 			cover: item.cover,
 			url,
-			content_rating,
+			content_rating: content_rating(item.is_adult, &genre_names),
 			status,
 			..Default::default()
 		}
@@ -142,17 +139,15 @@ impl From<TitleDetail> for Manga {
 		let status = detail
 			.status
 			.as_deref()
-			.map(parse_status)
-			.unwrap_or(MangaStatus::Unknown);
+			.map_or(MangaStatus::Unknown, parse_status);
 		let authors: Vec<String> = detail.authors.into_iter().map(|a| a.name).collect();
 		let artists: Vec<String> = detail.artists.into_iter().map(|a| a.name).collect();
 		let mut tags: Vec<String> = detail.genres.into_iter().map(|g| g.name).collect();
 		for tag in detail.tags.into_iter().map(|t| t.name) {
-			if !tags.iter().any(|t| t == &tag) {
+			if !tags.contains(&tag) {
 				tags.push(tag);
 			}
 		}
-		let rating = content_rating(detail.is_adult, &tags);
 		Manga {
 			key: detail.id,
 			title: detail.name,
@@ -161,9 +156,9 @@ impl From<TitleDetail> for Manga {
 			description,
 			authors: (!authors.is_empty()).then_some(authors),
 			artists: (!artists.is_empty()).then_some(artists),
+			content_rating: content_rating(detail.is_adult, &tags),
 			tags: (!tags.is_empty()).then_some(tags),
 			status,
-			content_rating: rating,
 			..Default::default()
 		}
 	}
@@ -223,15 +218,6 @@ pub fn absolute_url(path_or_url: &str) -> String {
 	}
 }
 
-pub fn series_path(url: &str) -> Option<&str> {
-	let without_fragment = url.split(['?', '#']).next()?;
-	let (_, authority_and_path) = without_fragment.split_once("://")?;
-	let (_, path) = authority_and_path
-		.split_once('/')
-		.unwrap_or((authority_and_path, ""));
-	Some(path)
-}
-
 pub fn parse_iso_date(value: &str) -> Option<i64> {
 	// Fallback: strip fractional seconds and zone, then parse naively as UTC.
 	parse_date(value, "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
@@ -262,11 +248,8 @@ pub fn parse_chapter_number(name: &str) -> Option<f32> {
 pub fn parse_id_from_canonical(new_url: &str) -> Option<String> {
 	let trimmed = new_url.trim_start_matches("/titles/");
 	let id = trimmed.split('-').next()?;
-	if id.len() == CANONICAL_ID_LEN && id.chars().all(|c| c.is_ascii_alphanumeric()) {
-		Some(id.into())
-	} else {
-		None
-	}
+	(id.len() == CANONICAL_ID_LEN && id.chars().all(|c| c.is_ascii_alphanumeric()))
+		.then(|| id.into())
 }
 
 pub fn html_to_text(html: &str) -> String {
@@ -324,14 +307,13 @@ pub fn resolve_multi_select(
 	included: Vec<String>,
 	excluded: Vec<String>,
 ) -> Vec<String> {
-	let lower_excluded: Vec<String> = excluded.iter().map(|e| e.to_lowercase()).collect();
 	let base: Vec<String> = if included.is_empty() {
 		all_options.iter().map(|s| (*s).into()).collect()
 	} else {
 		included
 	};
 	base.into_iter()
-		.filter(|s| !lower_excluded.contains(&s.to_lowercase()))
+		.filter(|s| !excluded.iter().any(|e| e.eq_ignore_ascii_case(s)))
 		.collect()
 }
 
@@ -370,11 +352,7 @@ pub fn parse_filters(filters: Vec<FilterValue>) -> SearchContext {
 				included,
 				excluded,
 			} if id == "genres" => {
-				for genre in &included {
-					if let Some(pos) = excluded_genres.iter().position(|g| g == genre) {
-						excluded_genres.swap_remove(pos);
-					}
-				}
+				excluded_genres.retain(|hidden| !included.contains(hidden));
 				if !included.is_empty() {
 					qs.push("genres", Some(&included.join(",")));
 				}
@@ -454,12 +432,12 @@ pub fn is_server_status(value: &str) -> bool {
 		.any(|supported| value.eq_ignore_ascii_case(supported))
 }
 
-fn rating_matches(rating: &str, content_rating: aidoku::ContentRating) -> bool {
+fn rating_matches(rating: &str, content_rating: ContentRating) -> bool {
 	matches!(
 		(rating, content_rating),
-		("safe", aidoku::ContentRating::Safe)
-			| ("suggestive", aidoku::ContentRating::Suggestive)
-			| ("nsfw", aidoku::ContentRating::NSFW)
+		("safe", ContentRating::Safe)
+			| ("suggestive", ContentRating::Suggestive)
+			| ("nsfw", ContentRating::NSFW)
 	)
 }
 
@@ -490,61 +468,34 @@ pub fn fetch_multi_status(
 		let url = build_search_url(ctx, query, page, Some(status));
 		match request::<ListData>(&url) {
 			Ok(list_data) => {
-				let mut filtered: Vec<Manga> = list_data
-					.items
-					.into_iter()
-					.filter(|item| {
-						item.status
-							.as_deref()
-							.is_some_and(|s| s.eq_ignore_ascii_case(status))
-					})
-					.map(Manga::from)
-					.collect();
-				if list_data.pagination.has_next {
-					any_has_next = true;
-				}
-				all_entries.append(&mut filtered);
+				all_entries.extend(
+					list_data
+						.items
+						.into_iter()
+						.filter(|item| keeps_status(item, core::slice::from_ref(status)))
+						.map(Manga::from),
+				);
+				any_has_next |= list_data.pagination.has_next;
 				success_count += 1;
 			}
-			Err(e) => {
-				if first_error.is_none() {
-					first_error = Some(e);
-				}
-			}
+			Err(e) => first_error = first_error.or(Some(e)),
 		}
 	}
 
 	if success_count == 0 {
-		if let Some(e) = first_error {
-			return Err(e);
-		}
-		bail!("all status requests failed");
+		return Err(first_error.unwrap_or_else(|| error!("all status requests failed")));
 	}
 
 	if hide {
 		crate::mtl::retain_manga(&mut all_entries);
 	}
 	let mut entries = filter_by_rating(all_entries, all_ratings);
-	let mut seen: Vec<String> = Vec::new();
-	entries.retain(|m| {
-		if seen.contains(&m.key) {
-			false
-		} else {
-			seen.push(m.key.clone());
-			true
-		}
-	});
+	let mut seen = BTreeSet::new();
+	entries.retain(|manga| seen.insert(manga.key.clone()));
 	Ok(MangaPageResult {
 		entries,
 		has_next_page: any_has_next,
 	})
-}
-
-pub fn deep_link_slugs(path: &str) -> (&str, &str) {
-	let mut segments = path.split('/').filter(|s| !s.is_empty());
-	let series = segments.next().unwrap_or("");
-	let chapter = segments.next().unwrap_or("");
-	(series, chapter)
 }
 
 pub fn chapter_url_matches(url: &str, chapter_slug: &str) -> bool {

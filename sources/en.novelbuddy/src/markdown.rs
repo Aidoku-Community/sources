@@ -451,6 +451,10 @@ fn markup_tag_end(input: &str, start: usize) -> Option<usize> {
 	if !MARKUP_TAGS.contains(&name.as_str()) {
 		return None;
 	}
+	let rest = input[index..index + input[index..].find('>')?].trim();
+	if !(rest.is_empty() || rest == "/" || rest.contains('=')) {
+		return None;
+	}
 	let mut quote = 0u8;
 	while let Some(&byte) = bytes.get(index) {
 		if quote != 0 {
@@ -493,7 +497,7 @@ fn html_to_markdown(input: &str) -> String {
 	let protected = protect_literal_angle_brackets(input);
 	let wrapped = ["<div id=\"md-root\">", &protected, "</div>"].concat();
 	let Ok(doc) = Html::parse_fragment_with_url(wrapped, BASE_URL) else {
-		return String::default();
+		return plain_text(input);
 	};
 
 	let mut output = String::default();
@@ -524,34 +528,77 @@ fn blocks(text: &str) -> Vec<String> {
 
 fn leaves_open(block: &str) -> bool {
 	let mut depth = 0i32;
-	let mut rest = block;
-	while let Some(index) = rest.find('<') {
-		let after = &rest[index + 1..];
-		let end = after.find('>').unwrap_or(after.len());
-		let body = &after[..end];
-		if let Some(rest_of_tag) = body.strip_prefix('/') {
-			if rest_of_tag
-				.chars()
-				.next()
-				.is_some_and(|c| c.is_ascii_alphabetic())
-			{
-				depth = (depth - 1).max(0);
-			}
-		} else if !body.ends_with('/')
-			&& body.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-		{
-			let length = body.chars().take_while(|c| c.is_alphanumeric()).count();
-			let name = &body[..length];
-			if !VOID_TAGS.contains(&name) {
-				depth += 1;
-			}
+	for (start, _) in block.match_indices('<') {
+		let Some(end) = markup_tag_end(block, start) else {
+			continue;
+		};
+		let tag = &block[start + 1..end - 1];
+		if tag.starts_with('/') {
+			depth = (depth - 1).max(0);
+			continue;
 		}
-		rest = after;
+		let name = tag
+			.split(|c: char| !c.is_ascii_alphanumeric())
+			.next()
+			.unwrap_or_default()
+			.to_ascii_lowercase();
+		if !tag.ends_with('/') && !VOID_TAGS.contains(&name.as_str()) {
+			depth += 1;
+		}
 	}
 	depth > 0
 }
 
+fn plain_text(input: &str) -> String {
+	let mut paragraphs: Vec<String> = Vec::new();
+	let mut line = String::new();
+	for part in input.split('\n') {
+		for c in part.chars() {
+			if c.is_whitespace() {
+				if !line.is_empty() {
+					line.push(c);
+				}
+				continue;
+			}
+			let block = (line.is_empty() && matches!(c, '#' | '-' | '+' | '='))
+				|| (matches!(c, '.' | ')')
+					&& !line.is_empty()
+					&& line.bytes().all(|b| b.is_ascii_digit()));
+			if block
+				|| matches!(
+					c,
+					'\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '&' | '~' | '|'
+				) {
+				line.push('\\');
+			}
+			line.push(c);
+		}
+		let trimmed = line.trim_end();
+		if !trimmed.is_empty() {
+			paragraphs.push(String::from(trimmed));
+		}
+		line.clear();
+	}
+	paragraphs.join("\n\n")
+}
+
+fn push_piece(pending: &str, pieces: &mut Vec<String>) {
+	pieces.push(
+		if pending
+			.match_indices('<')
+			.any(|(index, _)| markup_tag_end(pending, index).is_some())
+		{
+			html_to_markdown(pending).trim().into()
+		} else {
+			plain_text(pending)
+		},
+	);
+}
+
 pub fn to_markdown(input: &str) -> String {
+	if !input.contains('<') {
+		return hide(plain_text(input));
+	}
 	let mut pieces: Vec<String> = Vec::new();
 	let mut pending = String::default();
 	for block in blocks(input) {
@@ -562,31 +609,25 @@ pub fn to_markdown(input: &str) -> String {
 		if leaves_open(&pending) {
 			continue;
 		}
-		pieces.push(if pending.contains('<') {
-			html_to_markdown(&pending).trim().into()
-		} else {
-			core::mem::take(&mut pending)
-		});
+		push_piece(&pending, &mut pieces);
 		pending.clear();
 	}
 	if !pending.is_empty() {
-		pieces.push(if pending.contains('<') {
-			html_to_markdown(&pending).trim().into()
-		} else {
-			pending
-		});
+		push_piece(&pending, &mut pieces);
 	}
 	pieces.retain(|piece| !piece.is_empty());
 	let text = pieces.join("\n\n");
-	let text = if settings::hide_watermark() {
-		blocks(&text)
-			.iter()
-			.map(|block| watermark::strip(block))
-			.filter(|block| !block.is_empty())
-			.collect::<Vec<String>>()
-			.join("\n\n")
-	} else {
-		text
-	};
-	text.trim().into()
+	hide(text).trim().into()
+}
+
+fn hide(text: String) -> String {
+	if !settings::hide_watermark() {
+		return text;
+	}
+	blocks(&text)
+		.iter()
+		.map(|block| watermark::strip(block))
+		.filter(|block| !block.is_empty())
+		.collect::<Vec<String>>()
+		.join("\n\n")
 }
