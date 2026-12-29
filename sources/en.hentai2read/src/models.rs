@@ -128,6 +128,7 @@ pub struct BookChapter {
 	pub title: Option<String>,
 	pub url: String,
 	pub date: Option<String>,
+	#[serde(default)]
 	pub is_members: bool,
 }
 
