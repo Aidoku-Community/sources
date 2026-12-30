@@ -343,15 +343,9 @@ impl DetailsDto {
 	}
 }
 
-// `/chapters/see/{key}`
+// `/chapters/see_new/{key}`
 
 #[derive(Deserialize)]
 pub struct PagesResponse {
-	pub chapter: PagesDto,
-}
-
-#[derive(Deserialize)]
-pub struct PagesDto {
-	#[serde(default)]
 	pub img: Vec<String>,
 }
