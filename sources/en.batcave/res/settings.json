@@ -11,9 +11,86 @@
 				"title": "Verify BatCave Access",
 				"logoutTitle": "Re-Verify BatCave Access",
 				"notification": "verify",
-				"refreshes": ["content"]
+				"refreshes": [
+					"content"
+				]
 			}
 		],
 		"footer": "If content fails to load, open verification and wait for the BatCave homepage to appear. Then close it and retry. Re-verify if access expires."
+	},
+	{
+		"type": "group",
+		"title": "Home",
+		"footer": "Choose genre rows for Home. Up to the first six selected genres load, with 12 covers each. Tap a genre heading for its full catalog. All genres remain available in search filters.",
+		"items": [
+			{
+				"type": "multi-select",
+				"key": "homeGenres",
+				"title": "Genre Rows",
+				"titles": [
+					"Superhero",
+					"Horror",
+					"Sci-Fi",
+					"Fantasy",
+					"Graphic Novels",
+					"Action",
+					"Supernatural",
+					"Romance",
+					"Movies & TV",
+					"Historical",
+					"Pulp",
+					"Zombies",
+					"Adventure",
+					"Western",
+					"Vampires",
+					"Robots",
+					"War",
+					"Crime",
+					"Video Games",
+					"Mythology",
+					"Mystery",
+					"Military",
+					"Comedy",
+					"Drama",
+					"Martial Arts",
+					"Suspense"
+				],
+				"values": [
+					"41",
+					"15",
+					"37",
+					"11",
+					"13",
+					"1",
+					"42",
+					"35",
+					"24",
+					"14",
+					"32",
+					"49",
+					"2",
+					"48",
+					"45",
+					"34",
+					"47",
+					"8",
+					"46",
+					"27",
+					"26",
+					"22",
+					"7",
+					"9",
+					"20",
+					"43"
+				],
+				"default": [
+					"41",
+					"15"
+				],
+				"refreshes": [
+					"content"
+				]
+			}
+		]
 	}
 ]
