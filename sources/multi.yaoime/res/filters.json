@@ -4,12 +4,18 @@
 		"id": "sort",
 		"title": "Sort by",
 		"options": [
+			"Relevance",
+			"Title",
 			"Update time",
-			"Newest added",
+			"Create time",
+			"Random",
 			"Popularity",
 			"Rating",
 			"Chapters",
-			"Title"
+			"Pages",
+			"Year",
+			"Volumes",
+			"First published"
 		]
 	},
 	{
