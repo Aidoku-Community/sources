@@ -1,0 +1,19 @@
+[
+	{
+		"type": "group",
+		"title": "Website Access",
+		"items": [
+			{
+				"type": "login",
+				"method": "web",
+				"url": "https://zipcomic.com/",
+				"key": "verify",
+				"title": "Verify ZipComic Access",
+				"logoutTitle": "Re-Verify ZipComic Access",
+				"notification": "verify",
+				"refreshes": ["content"]
+			}
+		],
+		"footer": "If loading fails, open verification and wait for the homepage with comic covers. If the window stays open, close it and retry the source; the website session is shared."
+	}
+]

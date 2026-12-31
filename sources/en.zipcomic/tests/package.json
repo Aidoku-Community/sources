@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "scripts": { "test": "node snapshot.cjs" },
+  "devDependencies": { "jsdom": "^27.4.0" }
+}
