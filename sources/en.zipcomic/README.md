@@ -1,7 +1,8 @@
 # ZipComic for Aidoku
 
 Standalone `en.zipcomic` source for Aidoku 0.9.1 or newer. Provides latest
-updates, paginated title search, creators/genres/status, issue lists, reading,
+updates, configurable genre rails and paginated genre browsing, paginated
+title search, creators/genres/status, issue lists, reading,
 series links and a website verification option.
 
 Website routes and selectors were researched using Karrot's
@@ -9,6 +10,12 @@ Website routes and selectors were researched using Karrot's
 and checked against the normal website. The source icon is from that extension.
 The Aidoku implementation uses normal WebView navigation and shared website
 cookies; no external helper service is required.
+
+V4 adds **Home Genres** in source settings. Eight popular genres appear by
+default; choose any of the 50 observed website genres, or deselect all for
+Latest Updates alone. Tap a rail heading for its paginated comic list. The
+source publishes Latest Updates first, then fetches genre previews in batches
+of up to four requests. More selected genres increase loading time.
 
 V3 synchronizes the verified browser session with native cover/image requests.
 Only ZipComic requests receive ZipComic cookies. Series and reader requests
@@ -42,9 +49,9 @@ rustc --test --edition 2024 src/request_policy.rs -o /tmp/zipcomic-request-tests
 swift tests/webkit-smoke.swift
 ```
 
-JavaScript fixtures use synthetic content with the website's observed markup.
-They exercise the exact snapshot expression evaluated by Aidoku. Device
-operation and image delivery still require verification inside Aidoku.
+JavaScript fixtures exercise the exact snapshot expression evaluated by Aidoku.
+Genre fixtures contain reduced markup from observed website responses; other
+fixtures use synthetic content with the observed website structure.
 
 `swift tests/webkit-smoke.swift --live` additionally tries the documented
 website routes in a fresh WebKit session. V2 corrects a v1 readiness selector
@@ -52,11 +59,16 @@ error (`#main-container`, not `.main-container`) and uses the root host for
 verification so Aidoku includes parent-domain cookies in its login callback.
 The v2 live WebKit check returned 15 homepage cards, 20 search cards, 11 issues
 and 22 reader URLs, with the genuine clearance cookie visible to the login
-filter. Device operation and image rendering still need confirmation.
+filter. These WebKit checks validate extraction and cookie visibility.
 
 `swift tests/webkit-smoke.swift --live --images` additionally checks actual
 image bytes and decoding. The project-level `validation/zipcomic-runner`
 harness tests the compiled Wasm through AidokuRunner, including image requests.
 It reproduced v2's HTTP 403 cover failure and verifies HTTP 200 decoded cover
-and sample reader images with v3. The on-device blank reader still requires
-confirmation after updating.
+and sample reader images with v3.
+
+V4 packaged-Wasm checks returned eight default genre rails with 20 comics
+each, distinct Adventure pages 1 and 2, and a final Teen page with two comics.
+Selecting only Teen or no genres produced the expected home layouts. Cover
+and sampled reader images still decoded successfully. The user confirmed v4
+works on device.

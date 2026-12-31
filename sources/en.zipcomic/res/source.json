@@ -2,10 +2,12 @@
 	"info": {
 		"id": "en.zipcomic",
 		"name": "ZipComic",
-		"version": 3,
+		"version": 4,
 		"url": "https://www.zipcomic.com",
 		"contentRating": 0,
-		"languages": ["en"],
+		"languages": [
+			"en"
+		],
 		"minAppVersion": "0.9.1"
 	}
 }

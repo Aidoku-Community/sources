@@ -44,6 +44,22 @@
         return Number(new URL(url).searchParams.get('p')) ===
             Number(new URL(location.href).searchParams.get('p') || 1) + 1;
     });
+    const genres = [];
+    const genreKeys = new Set();
+    for (const anchor of document.querySelectorAll('.nav-stacked a[href]')) {
+        const resolved = absolute(anchor.getAttribute('href'));
+        if (!resolved) continue;
+        const url = new URL(resolved);
+        const match = url.pathname.match(/^\/genre\/([a-z0-9_-]+)\/?$/i);
+        if (!["www.zipcomic.com", "zipcomic.com"].includes(url.hostname) ||
+            !match || genreKeys.has(match[1])) continue;
+        const label = anchor.cloneNode(true);
+        label.querySelectorAll('.badge').forEach(badge => badge.remove());
+        const name = text(label);
+        if (!name) continue;
+        genreKeys.add(match[1]);
+        genres.push({key: match[1], title: name});
+    }
     const info = {};
     for (const label of document.querySelectorAll('strong.text-success')) {
         const name = text(label).replace(/:$/, '').toLowerCase();
@@ -67,7 +83,7 @@
     const images = imageNodes.map(image => absolute(image.getAttribute('src')));
     const pagesReady = images.length > 0 && images.every(url => url &&
         !/placeholder|\/(grey|gray)\./i.test(url));
-    return JSON.stringify({state: "ready", cards, next,
+    return JSON.stringify({state: "ready", cards, genres, next,
         title: text(document.querySelector('h1')),
         cover: absolute(document.querySelector('img[src*="cover"]')?.getAttribute('src')),
         info, chapters, images: pagesReady ? images : [],

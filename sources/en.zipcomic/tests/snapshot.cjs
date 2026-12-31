@@ -81,4 +81,32 @@ test('reader rejects missing images, placeholders and non-HTTP URLs as a whole',
     }
     assert.deepEqual(snapshot(wrap('<div id="images"></div>')).images, []);
 });
+test('live genre sidebar preserves all labels/order and strips count badges', () => {
+    const fixture = readFileSync(require('node:path').join(__dirname, 'fixtures/genre-adventure.html'), 'utf8');
+    const data = snapshot(fixture, '/genre/adventure');
+    assert.equal(data.genres.length, 50);
+    assert.deepEqual(data.genres.slice(0, 3).map(g=>g.title), ['Adventure', 'Action', 'Superhero']);
+    assert.deepEqual(data.genres.find(g=>g.key==='movies-tv'), {key:'movies-tv', title:'Movies & TV'});
+    assert.equal(data.genres.at(-1).title, 'Teen');
+    assert.equal(data.next, true);
+    const setting = JSON.parse(readFileSync(require('node:path').join(__dirname, '../res/settings.json'), 'utf8'))
+        .flatMap(g=>g.items).find(s=>s.key==='homeGenres');
+    assert.deepEqual(setting.values, data.genres.map(g=>g.key));
+    assert.deepEqual(setting.titles, data.genres.map(g=>g.title));
+    assert.deepEqual(setting.default, data.genres.slice(0,8).map(g=>g.key));
+});
+test('genre discovery excludes inline tags/external links and deduplicates sidebar', () => {
+    const anchor = (href, label) => `<a href="${href}">${label}</a>`;
+    const data = snapshot(wrap(anchor('/genre/action','Inline tag') + '<ul class="nav-stacked">' +
+        anchor('/genre/action','Action <span class="badge">16,000</span>') +
+        anchor('/genre/action','Duplicate') + anchor('https://evil.test/genre/horror','Foreign') +
+        anchor('/genre/../search','Invalid') + anchor('javascript:alert(1)','Invalid') + '</ul>'));
+    assert.deepEqual(data.genres, [{key:'action',title:'Action'}]);
+});
+test('small final genre page has its two comics and no next page', () => {
+    const fixture = readFileSync(require('node:path').join(__dirname, 'fixtures/genre-teen.html'), 'utf8');
+    const data = snapshot(fixture, '/genre/teen');
+    assert.equal(data.cards.length, 2);
+    assert.equal(data.next, false);
+});
 console.log(`${checks} snapshot checks passed`);

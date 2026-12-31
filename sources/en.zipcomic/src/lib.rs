@@ -2,8 +2,8 @@
 
 use aidoku::{
 	Chapter, ContentRating, DeepLinkHandler, DeepLinkResult, FilterValue, HashMap, Home,
-	HomeComponent, HomeComponentValue, HomeLayout, ImageRequestProvider, Manga, MangaPageResult,
-	MangaStatus, Page, PageContent, Result, Source, Viewer, WebLoginHandler,
+	ImageRequestProvider, Manga, MangaPageResult, MangaStatus, Page, PageContent, Result, Source,
+	Viewer, WebLoginHandler,
 	alloc::{String, Vec, string::ToString, vec},
 	helpers::uri::encode_uri_component,
 	imports::{
@@ -17,6 +17,7 @@ use aidoku::{
 };
 use serde::{Deserialize, Serialize};
 
+mod home;
 mod parsing;
 mod request_policy;
 
@@ -131,6 +132,7 @@ struct Issue {
 struct Snapshot {
 	state: String,
 	cards: Vec<Card>,
+	genres: Vec<home::Genre>,
 	next: bool,
 	title: String,
 	cover: Option<String>,
@@ -418,27 +420,6 @@ impl Source for ZipComic {
 	}
 }
 
-impl Home for ZipComic {
-	fn get_home(&self) -> Result<HomeLayout> {
-		let data = load(REFERER, Kind::List)?;
-		Ok(HomeLayout {
-			components: vec![HomeComponent {
-				title: Some("Latest Updates".into()),
-				value: HomeComponentValue::Scroller {
-					entries: data
-						.cards
-						.into_iter()
-						.map(Manga::from)
-						.map(Into::into)
-						.collect(),
-					listing: None,
-				},
-				..Default::default()
-			}],
-		})
-	}
-}
-
 impl ImageRequestProvider for ZipComic {
 	fn get_image_request(
 		&self,
@@ -466,6 +447,7 @@ impl DeepLinkHandler for ZipComic {
 register_source!(
 	ZipComic,
 	Home,
+	ListingProvider,
 	ImageRequestProvider,
 	WebLoginHandler,
 	DeepLinkHandler

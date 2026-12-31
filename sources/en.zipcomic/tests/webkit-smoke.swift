@@ -53,7 +53,8 @@ final class Smoke {
         guard live else { return }
         let settingsData = try Data(contentsOf: URL(fileURLWithPath: "res/settings.json"))
         let settings = try JSONSerialization.jsonObject(with: settingsData) as! [[String: Any]]
-        let login = (settings[0]["items"] as! [[String: Any]])[0]
+        let login = settings.flatMap { $0["items"] as? [[String: Any]] ?? [] }
+            .first { $0["key"] as? String == "verify" }!
         let loginURL = URL(string: login["url"] as! String)!
         let routes = [loginURL.absoluteString, "https://www.zipcomic.com/search?kwd=batman&p=1", "https://www.zipcomic.com/guardians-of-the-galaxy-2023", "https://www.zipcomic.com/guardians-of-the-galaxy-2023-issue-10"]
         for route in routes {
