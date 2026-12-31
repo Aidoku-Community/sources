@@ -1,11 +1,39 @@
 extern crate alloc;
-use alloc::{format, string::String};
+use alloc::{format, string::String, vec::Vec};
 
 fn valid_slug(value: &str) -> bool {
 	!value.is_empty()
 		&& value
 			.bytes()
 			.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+// Aidoku's series header shows authors, so retain the proper artist field
+// and expose a clearly labeled artist credit alongside the website synopsis.
+pub fn description_with_artists(synopsis: Option<&str>, artists: &[String]) -> Option<String> {
+	let synopsis = synopsis
+		.map(str::trim)
+		.filter(|text| !text.is_empty() && !text.eq_ignore_ascii_case("n/a"));
+	let artists = artists
+		.iter()
+		.map(|artist| artist.trim())
+		.filter(|artist| !artist.is_empty())
+		.collect::<Vec<_>>();
+	let credit = if artists.is_empty() {
+		None
+	} else {
+		let label = if artists.len() == 1 {
+			"Artist"
+		} else {
+			"Artists"
+		};
+		Some(format!("{label}: {}", artists.join(", ")))
+	};
+	match (synopsis, credit) {
+		(Some(synopsis), Some(credit)) => Some(format!("{synopsis}\n\n{credit}")),
+		(Some(synopsis), None) => Some(synopsis.into()),
+		(None, credit) => credit,
+	}
 }
 
 pub fn valid_image_url(url: &str) -> bool {
@@ -55,6 +83,25 @@ pub fn series_key(url: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn synopsis_and_visible_artist_credit_do_not_invent_missing_metadata() {
+		let artists = ["Neil Edwards".into(), "Sean Chen".into()];
+		assert_eq!(
+			description_with_artists(Some("Synopsis."), &artists).as_deref(),
+			Some("Synopsis.\n\nArtists: Neil Edwards, Sean Chen")
+		);
+		assert_eq!(
+			description_with_artists(Some("N/a"), &["Steve Epting".into()]).as_deref(),
+			Some("Artist: Steve Epting")
+		);
+		assert_eq!(
+			description_with_artists(Some("  Synopsis.  "), &[]).as_deref(),
+			Some("Synopsis.")
+		);
+		for missing in [None, Some(""), Some(" "), Some("N/a")] {
+			assert_eq!(description_with_artists(missing, &[]), None);
+		}
+	}
 	#[test]
 	fn native_reader_and_issue_values_are_validated() {
 		assert!(valid_image_url("https://cdn.test/1.jpg?x=a-b_1"));

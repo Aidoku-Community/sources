@@ -67,6 +67,14 @@
         info[name] = {text: text(parent).slice(text(label).length).trim(),
             links: Array.from(parent.querySelectorAll('a')).map(text).filter(Boolean)};
     }
+    const description = Array.from(document.querySelectorAll(
+        'h1 ~ div.push-10-t:not(:has(strong.text-success))'
+    )).map(element => {
+        const copy = element.cloneNode(true);
+        copy.querySelectorAll('br').forEach(node => node.replaceWith(' '));
+        copy.querySelectorAll('p').forEach(node => node.append(' '));
+        return text(copy);
+    }).filter(Boolean).join('\n\n') || null;
     const chapters = [];
     const issues = new Set();
     for (const row of document.querySelectorAll('table tr')) {
@@ -86,7 +94,7 @@
     return JSON.stringify({state: "ready", cards, genres, next,
         title: text(document.querySelector('h1')),
         cover: absolute(document.querySelector('img[src*="cover"]')?.getAttribute('src')),
-        info, chapters, images: pagesReady ? images : [],
+        description, info, chapters, images: pagesReady ? images : [],
         hasDetails: !!document.querySelector('h1') && Object.keys(info).length > 0,
         hasChapters: !!document.querySelector('table'),
         hasReader: !!document.querySelector('#images')});

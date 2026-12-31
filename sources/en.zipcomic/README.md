@@ -11,6 +11,11 @@ and checked against the normal website. The source icon is from that extension.
 The Aidoku implementation uses normal WebView navigation and shared website
 cookies; no external helper service is required.
 
+V5 extracts the website synopsis and adds a labelled artist credit to the
+visible description. Artists remain in their separate metadata field; writer
+names are unchanged. Empty or `N/a` website synopses remain absent. After
+updating, pull down to refresh an existing comic's details.
+
 V4 adds **Home Genres** in source settings. Eight popular genres appear by
 default; choose any of the 50 observed website genres, or deselect all for
 Latest Updates alone. Tap a rail heading for its paginated comic list. The
@@ -72,3 +77,8 @@ each, distinct Adventure pages 1 and 2, and a final Teen page with two comics.
 Selecting only Teen or no genres produced the expected home layouts. Cover
 and sampled reader images still decoded successfully. The user confirmed v4
 works on device.
+
+V5 packaged-Wasm checks confirmed matching native HTML and WebView metadata
+for both Hickman collections and Fairy Tale Team Up. Seven Rust checks and
+15 JavaScript checks pass. The user confirmed the v5 metadata fix works on
+device.

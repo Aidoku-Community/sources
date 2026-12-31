@@ -136,6 +136,7 @@ struct Snapshot {
 	next: bool,
 	title: String,
 	cover: Option<String>,
+	description: Option<String>,
 	info: HashMap<String, Info>,
 	chapters: Vec<Issue>,
 	images: Vec<String>,
@@ -240,6 +241,13 @@ fn native_snapshot(url: &str, kind: &Kind) -> Option<Snapshot> {
 					.unwrap_or_default();
 				data.info.insert(name, Info { text: value, links });
 			}
+			let description = html
+				.select("h1 ~ div.push-10-t:not(:has(strong.text-success))")?
+				.filter_map(|element| element.text())
+				.filter(|text| !text.trim().is_empty())
+				.collect::<Vec<_>>()
+				.join("\n\n");
+			data.description = (!description.is_empty()).then_some(description);
 			data.has_details = !data.title.is_empty() && !data.info.is_empty();
 			data.has_chapters = html.select_first("table").is_some();
 			if (*details && !data.has_details) || (*chapters && !data.has_chapters) {
@@ -376,6 +384,10 @@ impl Source for ZipComic {
 					.or_else(|| data.info.remove("artist"))
 					.unwrap_or_default()
 					.creators(),
+			);
+			manga.description = parsing::description_with_artists(
+				data.description.as_deref(),
+				manga.artists.as_deref().unwrap_or_default(),
 			);
 			let genres = data.info.remove("genre").unwrap_or_default().links;
 			manga.content_rating = if genres.iter().any(|tag| tag.eq_ignore_ascii_case("mature")) {

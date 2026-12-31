@@ -109,4 +109,18 @@ test('small final genre page has its two comics and no next page', () => {
     assert.equal(data.cards.length, 2);
     assert.equal(data.next, false);
 });
+test('observed Hickman layout extracts artists and synopsis without recent issues', () => {
+    const fixture = readFileSync(require('node:path').join(__dirname, 'fixtures/series-hickman.html'), 'utf8');
+    const data = snapshot(fixture, '/fantastic-four-by-jonathan-hickman-the-complete-collection');
+    assert.deepEqual(data.info.artis.links, ['Neil Edwards', 'Sean Chen', 'Dale Eaglesham', 'Adi Granov']);
+    assert.equal(data.description, 'A fixture synopsis. Second paragraph continues here.');
+    assert.equal(data.description.includes('Last updated'), false);
+});
+test('missing synopsis stays absent rather than borrowing status or issue titles', () => {
+    const data = snapshot(wrap('<h1>Example</h1>' +
+        '<div class="push-10-t"><strong class="text-success">Status:</strong> Completed</div>' +
+        '<div class="row push-10-t"><strong class="text-success">Artis:</strong> Artist</div>' +
+        '<div class="push-10-t"></div><h5 class="push-10-t">Last updated</h5><ul><li>Issue 1</li></ul>'));
+    assert.equal(data.description, null);
+});
 console.log(`${checks} snapshot checks passed`);
