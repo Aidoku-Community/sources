@@ -158,6 +158,8 @@ dependencies = [
  "aidoku",
  "aidoku-test",
  "mangathemesia",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
