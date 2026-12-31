@@ -1,7 +1,7 @@
 use super::*;
 use aidoku::{
-	Chapter, Manga, PageContent,
-	alloc::{String, vec::Vec},
+	Chapter, FilterValue, Home, ListingProvider, Manga, PageContent,
+	alloc::{String, vec, vec::Vec},
 };
 use aidoku_test::aidoku_test;
 use mangareader::slice_count;
@@ -139,4 +139,51 @@ fn chapters_carry_no_title() {
 			chapter.title
 		);
 	}
+}
+
+#[aidoku_test]
+fn home_has_entries() {
+	let home = source().get_home().expect("get_home failed");
+	assert_eq!(home.components.len(), 3);
+	for component in home.components {
+		let (HomeComponentValue::Scroller { entries, .. }
+		| HomeComponentValue::MangaList { entries, .. }) = component.value
+		else {
+			panic!("unexpected component");
+		};
+		assert!(entries.len() >= 10);
+	}
+}
+
+#[aidoku_test]
+fn latest_sort_matches_the_listing() {
+	let sorted = source()
+		.get_search_manga_list(
+			None,
+			1,
+			vec![FilterValue::Sort {
+				id: "sort".into(),
+				index: 1,
+				ascending: false,
+			}],
+		)
+		.expect("failed to sort")
+		.entries;
+	let listed = source()
+		.get_manga_list(
+			Listing {
+				id: "latest-updated".into(),
+				..Default::default()
+			},
+			1,
+		)
+		.expect("failed to list")
+		.entries;
+	// an update between the two requests may shift the order
+	let shared = sorted
+		.iter()
+		.take(10)
+		.filter(|manga| listed.iter().any(|other| other.key == manga.key))
+		.count();
+	assert!(shared >= 8, "only {shared} shared");
 }

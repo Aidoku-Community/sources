@@ -1,5 +1,6 @@
 use aidoku::{
-	alloc::String,
+	Result,
+	alloc::{String, Vec, vec},
 	imports::{html::Element, net::Request},
 	prelude::*,
 };
@@ -23,21 +24,25 @@ impl ElementImageAttr for Element {
 	}
 }
 
-pub fn stacked_page_count(url: &str, page_ratio: f32) -> u32 {
-	let Some((width, height)) = image_size(url) else {
-		return 1;
-	};
-	slice_count(width, height, page_ratio)
-}
-
-fn image_size(url: &str) -> Option<(u32, u32)> {
+pub fn stacked_page_counts(urls: &[String], page_ratio: f32) -> Vec<u32> {
 	let range = format!("bytes=0-{}", HEADER_BYTES - 1);
-	let head = Request::get(url)
-		.ok()?
-		.header("Range", range.as_str())
-		.data()
-		.ok()?;
-	jpeg_size(&head)
+	let Ok(requests) = urls
+		.iter()
+		.map(|url| Ok(Request::get(url)?.header("Range", range.as_str())))
+		.collect::<Result<Vec<_>>>()
+	else {
+		return vec![1; urls.len()];
+	};
+	Request::send_all(requests)
+		.into_iter()
+		.map(|response| {
+			response
+				.and_then(|response| response.get_data())
+				.ok()
+				.and_then(|head| jpeg_size(&head))
+				.map_or(1, |(width, height)| slice_count(width, height, page_ratio))
+		})
+		.collect()
 }
 
 pub fn slice_count(width: u32, height: u32, page_ratio: f32) -> u32 {

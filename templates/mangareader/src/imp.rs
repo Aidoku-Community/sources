@@ -1,13 +1,13 @@
 use super::{
 	Params,
-	helper::{ElementImageAttr, stacked_page_count},
+	helper::{ElementImageAttr, stacked_page_counts},
 	parser,
 };
 use aidoku::{
 	Chapter, DeepLinkResult, FilterValue, HomeComponent, HomeComponentValue, HomeLayout,
 	ImageResponse, Listing, Manga, MangaPageResult, MangaWithChapter, Page, PageContent,
 	PageContext, Result,
-	alloc::{String, Vec, borrow::Cow, string::ToString},
+	alloc::{String, Vec, borrow::Cow, string::ToString, vec},
 	canvas::Rect,
 	helpers::uri::{QueryParameters, encode_uri_component},
 	imports::{
@@ -167,14 +167,14 @@ pub trait Impl {
 			})
 			.unwrap_or_default();
 
-		let measure = params.stacked_page_ratio.is_some() && images.len() <= STACKED_IMAGE_LIMIT;
+		let slice_counts = match params.stacked_page_ratio {
+			Some(ratio) if images.len() <= STACKED_IMAGE_LIMIT => {
+				stacked_page_counts(&images, ratio)
+			}
+			_ => vec![1; images.len()],
+		};
 		let mut pages = Vec::with_capacity(images.len());
-		for url in images {
-			let slices = match params.stacked_page_ratio {
-				Some(ratio) if measure => stacked_page_count(&url, ratio),
-				_ => 1,
-			};
-
+		for (url, slices) in images.into_iter().zip(slice_counts) {
 			if slices < 2 {
 				pages.push(Page {
 					content: PageContent::url(url),
