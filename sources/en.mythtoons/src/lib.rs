@@ -1,0 +1,28 @@
+#![no_std]
+use aidoku::{Source, prelude::*};
+use dante::{Dante, Impl, Params, Row};
+
+struct MythToons;
+
+impl Impl for MythToons {
+	fn new() -> Self {
+		Self
+	}
+
+	fn params(&self) -> Params {
+		Params {
+			base_url: "https://mythtoons.org",
+			home_rows: &[
+				("Pinned Collection", Row::Pinned),
+				("Top Rated", Row::TopRated),
+				("Most Popular", Row::Popular),
+				("Latest Updates", Row::Updates),
+				("Complete Collection", Row::Completed),
+				("Newest", Row::Newest),
+				("Latest Novels", Row::Novels),
+			],
+		}
+	}
+}
+
+register_source!(Dante<MythToons>, Home, ListingProvider, DeepLinkHandler);
