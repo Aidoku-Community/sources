@@ -242,23 +242,26 @@ impl Source for Soraraw {
 		// the endpoint returns them in order, but the site sorts them anyway before reading. some
 		// chapters number an inserted page as a fraction, so the order can't be taken as an integer
 		urls.sort_by(|(left, _), (right, _)| left.total_cmp(right));
+		let urls = urls.into_iter().map(|(_, url)| url).collect::<Vec<_>>();
 
-		let possibly_uses_strip_images = urls.len() <= STRIP_IMAGE_LIMIT;
-		let mut pages = Vec::with_capacity(urls.len());
-		for (_, url) in urls {
-			// the tile plan covers the whole image, so these can't be sliced
-			if let Some(context) = &scramble {
-				pages.push(Page {
+		// the tile plan covers the whole image, so these can't be sliced
+		if let Some(context) = scramble {
+			return Ok(urls
+				.into_iter()
+				.map(|url| Page {
 					content: PageContent::url_context(url, context.clone()),
 					..Default::default()
-				});
-				continue;
-			}
-			let slice_count = if possibly_uses_strip_images {
-				stacked_page_count(&url)
-			} else {
-				1
-			};
+				})
+				.collect());
+		}
+
+		let slice_counts = if urls.len() <= STRIP_IMAGE_LIMIT {
+			stacked_page_counts(&urls)
+		} else {
+			vec![1; urls.len()]
+		};
+		let mut pages = Vec::with_capacity(urls.len());
+		for (url, slice_count) in urls.into_iter().zip(slice_counts) {
 			if slice_count == 1 {
 				pages.push(Page {
 					content: PageContent::url(url),

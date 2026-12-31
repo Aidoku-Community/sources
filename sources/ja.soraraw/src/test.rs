@@ -1018,3 +1018,18 @@ fn test_canva_placements() {
 		}
 	}
 }
+
+#[aidoku_test]
+fn test_contains_ignore_ascii_case() {
+	assert!(contains_ignore_ascii_case("One Piece", "PIECE"));
+	assert!(contains_ignore_ascii_case("One Piece", "o"));
+	assert!(contains_ignore_ascii_case(
+		"\u{7570}\u{4E16}\u{754C}",
+		"\u{4E16}\u{754C}"
+	));
+	assert!(contains_ignore_ascii_case("", ""));
+	assert!(!contains_ignore_ascii_case("One Piece", "pieces"));
+	assert!(!contains_ignore_ascii_case("", "a"));
+	// only the last byte matches
+	assert!(!contains_ignore_ascii_case("One Piece", "xe"));
+}
