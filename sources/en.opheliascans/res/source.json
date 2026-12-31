@@ -1,0 +1,31 @@
+{
+	"info": {
+		"id": "en.opheliascans",
+		"name": "Ophelia Scans",
+		"version": 1,
+		"url": "https://opheliascans.com",
+		"contentRating": 2,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.7.1"
+	},
+	"listings": [
+		{
+			"id": "latest",
+			"name": "Latest Updates"
+		},
+		{
+			"id": "completed",
+			"name": "Complete Collection"
+		},
+		{
+			"id": "sale",
+			"name": "On Sale Now"
+		},
+		{
+			"id": "novels",
+			"name": "Latest Novels"
+		}
+	]
+}
