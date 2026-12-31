@@ -2,11 +2,11 @@
 use aidoku::{Source, Viewer, prelude::*};
 use madara::{Impl, LoadMoreStrategy, Madara, Params};
 
-const BASE_URL: &str = "https://mangafree.info";
+const BASE_URL: &str = "https://eggplants.net";
 
-struct MangaFree;
+struct Eggplants;
 
-impl Impl for MangaFree {
+impl Impl for Eggplants {
 	fn new() -> Self {
 		Self
 	}
@@ -24,7 +24,7 @@ impl Impl for MangaFree {
 }
 
 register_source!(
-	Madara<MangaFree>,
+	Madara<Eggplants>,
 	ListingProvider,
 	Home,
 	DeepLinkHandler,
