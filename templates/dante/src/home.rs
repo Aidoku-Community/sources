@@ -98,7 +98,7 @@ fn fill(params: &Params, title: &str, row: Row, feeds: &Feeds) -> HomeComponentV
 		),
 		Row::Newest => {
 			let mut newest: Vec<_> = entries.iter().collect();
-			newest.sort_unstable_by_key(|entry| Reverse(entry.created()));
+			newest.sort_by_cached_key(|entry| Reverse(entry.created()));
 			newest.truncate(10);
 			featured(newest)
 		}

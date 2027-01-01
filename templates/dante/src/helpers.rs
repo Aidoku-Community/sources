@@ -56,6 +56,7 @@ pub struct SearchParams {
 	pub genres: Vec<String>,
 	pub excluded_genres: Vec<String>,
 	pub types: Vec<String>,
+	pub novels: Option<bool>,
 	pub status: Option<String>,
 	pub on_sale: bool,
 }
@@ -68,6 +69,7 @@ impl SearchParams {
 			genres: Vec::new(),
 			excluded_genres: settings::excluded_genres(),
 			types: Vec::new(),
+			novels: None,
 			status: None,
 			on_sale: false,
 		}
@@ -84,6 +86,7 @@ impl SearchParams {
 			.is_none_or(|query| entry.title().to_lowercase().contains(query))
 			&& (self.genres.is_empty() || entry.has_any_genre(&self.genres))
 			&& !entry.has_any_genre(&self.excluded_genres)
+			&& self.novels.is_none_or(|novels| entry.is_novel() == novels)
 			&& (self.types.is_empty() || self.types.iter().any(|kind| is(&entry.r#type, kind)))
 			&& self
 				.status
@@ -110,7 +113,7 @@ impl SearchParams {
 
 	fn sort(&self, params: &Params, entries: &mut [Entry]) -> Result<()> {
 		if self.sort == "newest" {
-			entries.sort_unstable_by_key(|entry| Reverse(entry.created()));
+			entries.sort_by_cached_key(|entry| Reverse(entry.created()));
 			return Ok(());
 		}
 		let bookmarks = match self.sort {

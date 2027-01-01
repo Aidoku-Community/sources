@@ -71,8 +71,8 @@ pub trait Impl {
 	) -> Result<MangaPageResult> {
 		let mut search = SearchParams::new(None);
 		match listing.id.as_str() {
-			"latest" => {}
-			"novels" => search.types = vec!["Novel".into()],
+			"latest" => search.novels = Some(false),
+			"novels" => search.novels = Some(true),
 			"completed" => search.status = Some("completed".into()),
 			"sale" => search.on_sale = true,
 			_ => bail!("Unknown listing"),
