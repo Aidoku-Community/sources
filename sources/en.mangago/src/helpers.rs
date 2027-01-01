@@ -1,9 +1,88 @@
+use crate::BASE_URL;
 use aidoku::{
-	Result,
+	ContentRating, Manga, MangaPageResult, Result,
 	alloc::{string::String, vec::Vec},
-	imports::js::JsContext,
+	helpers::element::ElementHelpers,
+	imports::{
+		html::{Document, Element, ElementList},
+		js::JsContext,
+	},
 	prelude::*,
 };
+
+pub fn parse_card(el: &Element) -> Option<Manga> {
+	// The desktop page's featured row is the only one without `.thm-effect`.
+	let link = el.select_first(".thm-effect, .img_wrapper > a")?;
+	let image = link.select_first("img");
+	let url = link.attr("abs:href")?;
+	Some(Manga {
+		key: url.strip_prefix(BASE_URL)?.into(),
+		title: link
+			.attr("title")
+			.or_else(|| image.as_ref()?.attr("title"))?,
+		cover: image.and_then(|el| el.attr("abs:data-src").or_else(|| el.attr("abs:src"))),
+		url: Some(url),
+		..Default::default()
+	})
+}
+
+pub fn parse_cards(els: Option<ElementList>) -> Vec<Manga> {
+	els.map(|els| els.filter_map(|el| parse_card(&el)).collect())
+		.unwrap_or_default()
+}
+
+pub fn parse_page(html: &Document) -> MangaPageResult {
+	MangaPageResult {
+		entries: parse_cards(html.select(".updatesli, .pic_list > li")),
+		has_next_page: html.select_first(".current + li > a").is_some(),
+	}
+}
+
+// The text after a label in a list row, such as "Author:".
+pub fn field(row: &Element, label: &str) -> Option<String> {
+	row.select(".blue")?.find_map(|el| {
+		let text = el.parent()?.text()?;
+		let value = text.strip_prefix(label)?.trim_start();
+		(!value.is_empty()).then(|| value.into())
+	})
+}
+
+pub fn description(el: &Element) -> Option<String> {
+	let text = el.text_with_newlines()?;
+	let text = text.trim();
+	// The site opens adult series with its own age warning.
+	let summary = el
+		.select_first("font")
+		.and_then(|warning| text.strip_prefix(&warning.text()?))
+		.unwrap_or(text)
+		.trim_start();
+	(!summary.is_empty()).then(|| summary.into())
+}
+
+pub fn content_rating(tags: &[String]) -> ContentRating {
+	if tags
+		.iter()
+		.any(|tag| matches!(tag.as_str(), "Adult" | "Smut" | "Yaoi"))
+	{
+		ContentRating::NSFW
+	} else if tags.iter().any(|tag| tag == "Ecchi") {
+		ContentRating::Suggestive
+	} else {
+		ContentRating::Safe
+	}
+}
+
+// A listing's id is its path on the site, without the page number.
+pub fn listing_url(id: &str, page: i32) -> String {
+	// Genre pages run from A to Z when no sort is sent.
+	let query = if id.starts_with("genre/") {
+		"?sortby=comment_count"
+	} else {
+		""
+	};
+	// Only the desktop page encodes the spaces in its genre links.
+	format!("{BASE_URL}/{}/{page}/{query}", id.replace(' ', "%20"))
+}
 
 // var imgsrcs\s*=\s*['"]([a-zA-Z0-9+=/]+)['"]
 pub fn extract_imgsrcs(input: &str) -> Option<&str> {

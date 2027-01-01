@@ -2,12 +2,28 @@
 	"info": {
 		"id": "en.mangago",
 		"name": "Mangago",
-		"version": 4,
+		"version": 5,
 		"url": "https://www.mangago.me",
 		"contentRating": 2,
-		"languages": ["en"],
+		"languages": [
+			"en"
+		],
 		"minAppVersion": "0.7.1"
 	},
+	"listings": [
+		{
+			"id": "list/new/all",
+			"name": "New Manga"
+		},
+		{
+			"id": "genre/all",
+			"name": "Popular Manga"
+		},
+		{
+			"id": "list/latest/all",
+			"name": "Latest Update"
+		}
+	],
 	"config": {
 		"supportsAuthorSearch": true,
 		"hidesFiltersWhileSearching": true
