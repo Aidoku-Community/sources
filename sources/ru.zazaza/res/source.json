@@ -1,0 +1,25 @@
+{
+	"info": {
+		"id": "ru.zazaza",
+		"name": "ZazaZa",
+		"version": 1,
+		"url": "https://a.zazaza.me",
+		"contentRating": 1,
+		"languages": ["ru"],
+		"minAppVersion": "0.7.1"
+	},
+	"listings": [
+		{
+			"id": "POPULARITY",
+			"name": "Популярное сейчас"
+		},
+		{
+			"id": "DATE_UPDATE",
+			"name": "Последние обновления"
+		},
+		{
+			"id": "DATE_CREATE",
+			"name": "Новинки"
+		}
+	]
+}
