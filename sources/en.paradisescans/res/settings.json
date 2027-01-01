@@ -1,0 +1,51 @@
+[
+	{
+		"type": "group",
+		"title": "Content",
+		"footer": "The Content Level search filter overrides this.",
+		"items": [
+			{
+				"type": "multi-select",
+				"key": "contentLevels",
+				"title": "Content Level",
+				"values": [
+					"teen",
+					"mature",
+					"explicit",
+					"unrated"
+				],
+				"titles": [
+					"Teen",
+					"Mature",
+					"Explicit (18+)",
+					"Unrated"
+				],
+				"default": [
+					"teen",
+					"mature",
+					"explicit",
+					"unrated"
+				],
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Chapters",
+		"footer": "Latest Updates still shows new chapters, which start out locked.",
+		"items": [
+			{
+				"type": "switch",
+				"key": "hideLocked",
+				"title": "Hide Locked Chapters",
+				"default": true,
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	}
+]

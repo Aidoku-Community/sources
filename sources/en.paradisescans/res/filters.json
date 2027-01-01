@@ -1,0 +1,144 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"canAscend": false,
+		"options": [
+			"Latest Updates",
+			"Newest Series",
+			"Featured",
+			"Highest Rated",
+			"Title A-Z"
+		]
+	},
+	{
+		"type": "select",
+		"id": "type",
+		"title": "Format",
+		"options": [
+			"Any",
+			"Manhwa",
+			"Novel"
+		],
+		"ids": [
+			"",
+			"manga",
+			"novel"
+		]
+	},
+	{
+		"type": "select",
+		"id": "status",
+		"title": "Status",
+		"options": [
+			"Any",
+			"Ongoing",
+			"Completed",
+			"Hiatus"
+		],
+		"ids": [
+			"",
+			"ongoing",
+			"completed",
+			"hiatus"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "genres",
+		"title": "Setting & Genre",
+		"isGenre": true,
+		"canExclude": false,
+		"options": [
+			"Action",
+			"Adult",
+			"Adventure",
+			"Bdsm",
+			"Campus",
+			"Comedy",
+			"Contemporary",
+			"Drama",
+			"Ecchi",
+			"Fantasy",
+			"Historical",
+			"Mature",
+			"Mystery",
+			"Omegaverse",
+			"Psychological",
+			"Romance",
+			"School Life",
+			"Sci-Fi",
+			"Seinen",
+			"Shounen Ai",
+			"Slice Of Life",
+			"Smut",
+			"Sponsorship",
+			"Sports",
+			"Supernatural",
+			"Webtoons",
+			"Workplace",
+			"Yaoi"
+		]
+	},
+	{
+		"type": "check",
+		"id": "genre_match",
+		"title": "Genre Matching",
+		"name": "Match All Selected Genres",
+		"hideFromHeader": true
+	},
+	{
+		"type": "multi-select",
+		"id": "tropes",
+		"title": "Trope & Mood",
+		"isGenre": true,
+		"canExclude": false,
+		"options": [
+			"Childhood Friends",
+			"Contract Relationship",
+			"Dark Romance",
+			"Enemies To Lovers",
+			"Forced Proximity",
+			"Friends To Lovers",
+			"Green Flag",
+			"Possessive Love",
+			"Reunion",
+			"Rivals",
+			"Slow Burn"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "age_ratings",
+		"title": "Content Level",
+		"canExclude": false,
+		"options": [
+			"Teen",
+			"Mature",
+			"Explicit (18+)",
+			"Unrated"
+		],
+		"ids": [
+			"teen",
+			"mature",
+			"explicit",
+			"unrated"
+		]
+	},
+	{
+		"type": "select",
+		"id": "access",
+		"title": "Access",
+		"hideFromHeader": true,
+		"options": [
+			"Any",
+			"Free to Start",
+			"Premium"
+		],
+		"ids": [
+			"",
+			"free",
+			"premium"
+		]
+	}
+]
