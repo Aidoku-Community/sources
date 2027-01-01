@@ -2,7 +2,7 @@
 	"info": {
 		"id": "multi.mangadotnet",
 		"name": "MangaDot",
-		"version": 11,
+		"version": 12,
 		"url": "https://mangadot.net",
 		"contentRating": 1,
 		"languages": [

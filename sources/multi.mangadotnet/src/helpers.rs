@@ -18,7 +18,8 @@ use serde_json::{Map, Value};
 const CF_CHALLENGE_ERROR_MESSAGE: &str = "Response returned CF challenge page instead of JSON data. If problem persist, please clear the source cache and use the Resolve Cloudflare button instead.";
 
 fn create_request_get(url: &str) -> Result<Request> {
-	let mut request = Request::get(url)?;
+	// The uploads API blocks requests without a same-site referer, and the trailing slash is required.
+	let mut request = Request::get(url)?.header("Referer", &format!("{BASE_URL}/"));
 	let mut cookies = Vec::<String>::new();
 
 	if let Some(token) = get_login_cookie() {
