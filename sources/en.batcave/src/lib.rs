@@ -4,13 +4,14 @@ use aidoku::{
 	MangaPageResult, MangaStatus, Page, PageContent, Result, Source, WebLoginHandler,
 	alloc::{String, Vec, string::ToString, vec},
 	helpers::uri::encode_uri_component,
-	imports::net::Request,
+	imports::{js::WebView, net::Request, std::sleep},
 	prelude::*,
 };
 
 mod helpers;
 mod home;
 mod models;
+mod parsing;
 
 use models::*;
 
@@ -194,46 +195,25 @@ impl Source for BatCave {
 
 	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
 		let url = format!("{BASE_URL}{}", chapter.key);
-		let html = Request::get(&url)?.batcave_html()?;
-
-		let pages = html
-			.select("script")
-			.map(|elements| {
-				elements
-					.filter_map(|element| {
-						let text = element.data()?;
-						if !text.starts_with("window.__DATA__") {
-							return None;
-						}
-
-						let page_json_str = text.strip_prefix("window.__DATA__ = ")?;
-						let page_json_str = &page_json_str[..=page_json_str.rfind("};")?];
-						let page_list = serde_json::from_str::<PageList>(page_json_str).ok()?;
-
-						let pages = page_list
-							.into_images()
-							.into_iter()
-							.map(|page_url| {
-								let url = if page_url.starts_with("/") {
-									format!("{BASE_URL}{}", page_url)
-								} else {
-									page_url
-								};
-								Page {
-									content: PageContent::url(url),
-									..Default::default()
-								}
-							})
-							.collect::<Vec<Page>>();
-
-						Some(pages)
+		let view = WebView::new();
+		view.load(Request::get(&url)?.header("Referer", REFERER).timeout(20.0))?;
+		// Read the completed normal reader rather than initial grey placeholders.
+		for _ in 0..20 {
+			if let Ok(json) = view.eval(include_str!("reader.js"))
+				&& let Ok(page_list) = serde_json::from_str::<PageList>(&json)
+				&& let Some(urls) = parsing::page_urls(page_list.images, page_list.pages)
+			{
+				return Ok(urls
+					.into_iter()
+					.map(|url| Page {
+						content: PageContent::url(url),
+						..Default::default()
 					})
-					.flatten()
-					.collect::<Vec<Page>>()
-			})
-			.unwrap_or_default();
-
-		Ok(pages)
+					.collect());
+			}
+			sleep(1);
+		}
+		bail!("Reader did not load. Verify BatCave Access in source settings, then retry.")
 	}
 }
 

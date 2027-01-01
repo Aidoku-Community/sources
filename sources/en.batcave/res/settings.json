@@ -14,6 +14,6 @@
 				"refreshes": ["content"]
 			}
 		],
-		"footer": "Open this if BatCave fails to load."
+		"footer": "If content fails to load, open verification and wait for the BatCave homepage to appear. Then close it and retry. Re-verify if access expires."
 	}
 ]
