@@ -178,10 +178,14 @@ impl DeepLinkHandler for ComicFury {
 		let Some(path) = url.strip_prefix(BASE_URL) else {
 			return Ok(None);
 		};
-		if let Some(key) = path.strip_prefix("/comicprofile.php?url=") {
-			return Ok(Some(DeepLinkResult::Manga { key: key.into() }));
+		if path.starts_with("/comicprofile.php?") {
+			return Ok(helpers::parse_profile_key(path).map(|key| DeepLinkResult::Manga { key }));
 		}
-		let Some(path) = path.strip_prefix("/read/") else {
+		let Some(path) = path
+			.split(['?', '#'])
+			.next()
+			.and_then(|path| path.strip_prefix("/read/"))
+		else {
 			return Ok(None);
 		};
 

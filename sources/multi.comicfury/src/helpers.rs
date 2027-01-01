@@ -6,6 +6,17 @@ use aidoku::{
 	prelude::*,
 };
 
+pub fn parse_profile_key(url: &str) -> Option<String> {
+	url.split('#')
+		.next()?
+		.split_once('?')?
+		.1
+		.split('&')
+		.find_map(|param| param.strip_prefix("url="))
+		.filter(|key| !key.is_empty())
+		.map(Into::into)
+}
+
 pub fn parse_entries(html: &Document) -> Vec<Manga> {
 	html.select(".webcomic-result, .updatebox")
 		.map(|results| {
@@ -13,11 +24,9 @@ pub fn parse_entries(html: &Document) -> Vec<Manga> {
 				.filter_map(|result| {
 					Some(Manga {
 						key: result
-							.select_first("a[href*='comicprofile.php?url=']")?
-							.attr("href")?
-							.rsplit_once('=')?
-							.1
-							.into(),
+							.select_first("a[href*='comicprofile.php?']")?
+							.attr("href")
+							.and_then(|url| parse_profile_key(&url))?,
 						title: result
 							.select_first(".webcomic-result-title, .fpcomictitle")?
 							.text()?,
@@ -99,22 +108,23 @@ pub fn get_chapters(manga_key: &str) -> Result<Vec<Chapter>> {
 				let Some(url) = link.attr("abs:href") else {
 					continue;
 				};
-				let Some((_, key)) = url.rsplit_once('/') else {
+				let Some((_, key)) = url.trim_end_matches('/').rsplit_once('/') else {
 					continue;
 				};
 				let title = link
 					.select_first(".archive-comic-title")
 					.and_then(|el| el.text())
-					.unwrap_or_default();
+					.filter(|title| !title.is_empty());
+				let has_group = !group.is_empty() && group != "Unchaptered";
 				chapters.push(Chapter {
 					key: key.into(),
-					title: Some(
-						if group.is_empty() || group == "Unchaptered" || group == title {
-							title
-						} else {
-							format!("{group} - {title}")
-						},
-					),
+					title: match title {
+						Some(title) if has_group && group != title => {
+							Some(format!("{group} - {title}"))
+						}
+						None if has_group => Some(group.clone()),
+						title => title,
+					},
 					date_uploaded: link
 						.select_first(".archive-comic-date")
 						.and_then(|el| el.text())
