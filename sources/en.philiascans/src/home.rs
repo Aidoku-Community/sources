@@ -47,7 +47,7 @@ pub fn layout(feeds: Feeds) -> HomeLayout {
 			"Hot This Week",
 			HomeComponentValue::Scroller {
 				entries: links(feeds.hot),
-				listing: listing("views", "Hot This Week"),
+				listing: listing("trending", "Hot This Week"),
 			},
 		),
 		(
@@ -115,7 +115,7 @@ pub fn finished(home: &str) -> Result<Vec<Card>> {
 impl Home for PhiliaScans {
 	fn get_home(&self) -> Result<HomeLayout> {
 		let mut responses = Request::send_all([
-			page_request("/all-mangas?m_orderby=views")?,
+			page_request("/all-mangas?m_orderby=trending")?,
 			page_request("/all-mangas?m_orderby=free")?,
 			page_request("/all-mangas?m_orderby=recently-updated")?,
 			page_request("/")?,

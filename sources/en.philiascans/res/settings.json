@@ -8,10 +8,7 @@
 				"type": "switch",
 				"key": "hideLocked",
 				"title": "Hide Locked Chapters",
-				"default": true,
-				"refreshes": [
-					"content"
-				]
+				"default": true
 			}
 		]
 	},
