@@ -2,7 +2,7 @@
 	"info": {
 		"id": "es.manhwaweb",
 		"name": "ManhwaWeb",
-		"version": 1,
+		"version": 2,
 		"url": "https://manhwaweb.com",
 		"contentRating": 2,
 		"languages": ["es"]

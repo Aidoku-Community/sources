@@ -109,11 +109,10 @@ impl Source for ManhwaWeb {
 
 	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
 		let response = get_json::<PagesResponse>(&format!(
-			"/chapters/see/{}",
+			"/chapters/see_new/{}",
 			encode_uri_component(&chapter.key)
 		))?;
 		Ok(response
-			.chapter
 			.img
 			.into_iter()
 			.filter(|url| url.starts_with("http"))
