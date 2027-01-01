@@ -1,0 +1,11 @@
+{
+	"info": {
+		"id": "es.zonatmo",
+		"name": "ZonaTMO",
+		"version": 1,
+		"url": "https://zonatmo.org",
+		"contentRating": 1,
+		"minAppVersion": "0.7.1",
+		"languages": ["es"]
+	}
+}
