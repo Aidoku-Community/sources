@@ -1,7 +1,15 @@
-use super::*;
+use crate::{
+	BASE_URL, REFERER, ZipComic,
+	helpers::{load, native_list, session_request},
+	models::*,
+	parsing,
+};
 use aidoku::{
-	HomeComponent, HomeComponentValue, HomeLayout, HomePartialResult, Listing, ListingProvider,
-	imports::std::send_partial_result,
+	Home, HomeComponent, HomeComponentValue, HomeLayout, HomePartialResult, Listing,
+	ListingProvider, Manga, MangaPageResult, Result,
+	alloc::{String, Vec, vec},
+	imports::{defaults::defaults_get, net::Request, std::send_partial_result},
+	prelude::*,
 };
 
 const DEFAULT_GENRES: &[&str] = &[
@@ -14,12 +22,6 @@ const DEFAULT_GENRES: &[&str] = &[
 	"comedy",
 	"movies-tv",
 ];
-
-#[derive(Deserialize)]
-pub struct Genre {
-	pub key: String,
-	pub title: String,
-}
 
 fn genre_url(key: &str, page: i32) -> Option<String> {
 	parsing::item_url(key)?;
@@ -45,47 +47,6 @@ fn rail(title: String, cards: Vec<Card>, listing: Option<Listing>) -> HomeCompon
 	}
 }
 
-// Genre pages use the same server-rendered cards as the homepage/search.
-// Parse only content after checking the normal site layout, never challenge HTML.
-fn native_list(html: Document, page: i32) -> Option<Snapshot> {
-	html.select_first("#main-container")?;
-	let mut data = Snapshot {
-		state: "ready".into(),
-		..Default::default()
-	};
-	for image in html.select("img.img-responsive")? {
-		let src = image.attr("abs:src")?;
-		if !src.contains("/img/") {
-			continue;
-		}
-		let Some(key) = image
-			.parent()
-			.and_then(|a| a.attr("abs:href"))
-			.and_then(|url| parsing::series_key(&url).map(ToString::to_string))
-		else {
-			continue;
-		};
-		if data.cards.iter().any(|card| card.key == key) {
-			continue;
-		}
-		let title = image
-			.attr("alt")
-			.filter(|v| !v.trim().is_empty())
-			.unwrap_or_else(|| key.clone());
-		data.cards.push(Card {
-			key,
-			title,
-			cover: Some(src),
-		});
-	}
-	let next = format!("p={}", page.max(1) + 1);
-	data.next = html.select(".pagination a")?.any(|a| {
-		a.attr("href")
-			.is_some_and(|href| href.split(['?', '&', '#']).any(|part| part == next))
-	});
-	Some(data)
-}
-
 impl Home for ZipComic {
 	fn get_home(&self) -> Result<HomeLayout> {
 		let data = load(REFERER, Kind::List)?;
@@ -97,15 +58,19 @@ impl Home for ZipComic {
 			.filter(|genre| selected.contains(&genre.key))
 			.collect();
 		let mut components = vec![rail("Latest Updates".into(), data.cards, None)];
-		let mut placeholders = components.clone();
-		placeholders.extend(
+		components.extend(
 			genres
 				.iter()
 				.map(|genre| rail(genre.title.clone(), Vec::new(), Some(listing(genre)))),
 		);
-		send_partial_result(&HomePartialResult::Layout(HomeLayout {
-			components: placeholders,
-		}));
+		// Show a placeholder for each genre, then keep only the loaded section.
+		let partial = HomePartialResult::Layout(HomeLayout { components });
+		send_partial_result(&partial);
+		let mut components = match partial {
+			HomePartialResult::Layout(layout) => layout.components,
+			HomePartialResult::Component(component) => vec![component],
+		};
+		components.truncate(1);
 
 		// Limit parallel website requests; publish completed rails between batches.
 		for batch in genres.chunks(4) {
@@ -127,8 +92,11 @@ impl Home for ZipComic {
 				};
 				if let Some(data) = data {
 					let component = rail(genre.title.clone(), data.cards, Some(listing(genre)));
-					send_partial_result(&HomePartialResult::Component(component.clone()));
-					components.push(component);
+					let partial = HomePartialResult::Component(component);
+					send_partial_result(&partial);
+					if let HomePartialResult::Component(component) = partial {
+						components.push(component);
+					}
 				}
 			}
 		}

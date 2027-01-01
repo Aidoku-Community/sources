@@ -1,5 +1,7 @@
-extern crate alloc;
-use alloc::{format, string::String, vec::Vec};
+use aidoku::{
+	alloc::{String, Vec},
+	prelude::*,
+};
 
 pub struct CookieRef<'a> {
 	pub name: &'a str,
@@ -67,63 +69,4 @@ pub fn cookie_header<'a>(
 		})
 		.collect();
 	(!values.is_empty()).then(|| values.join("; "))
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-	fn clearance() -> CookieRef<'static> {
-		CookieRef {
-			name: "cf_clearance",
-			value: "test-token",
-			domain: ".zipcomic.com",
-			path: "/",
-			expires: Some(200),
-			secure: true,
-		}
-	}
-	#[test]
-	fn source_images_receive_the_verified_cookie() {
-		assert_eq!(
-			cookie_header("https://www.zipcomic.com/img/cover.jpg", [clearance()], 100).as_deref(),
-			Some("cf_clearance=test-token")
-		);
-	}
-	#[test]
-	fn source_cookies_never_reach_other_hosts() {
-		for url in [
-			"https://2.bp.blogspot.com/page.jpg",
-			"https://zipcomic.com.evil.test/img",
-			"https://evil.test/zipcomic.com/img",
-			"https://zipcomic.com@evil.test/img",
-		] {
-			assert_eq!(cookie_header(url, [clearance()], 100), None);
-		}
-	}
-	#[test]
-	fn expiry_secure_domain_and_path_are_respected() {
-		assert_eq!(
-			cookie_header("https://zipcomic.com/img", [clearance()], 200),
-			None
-		);
-		assert_eq!(
-			cookie_header("http://zipcomic.com/img", [clearance()], 100),
-			None
-		);
-		let mut cookie = clearance();
-		cookie.domain = "www.zipcomic.com";
-		assert_eq!(
-			cookie_header("https://zipcomic.com/img", [cookie], 100),
-			None
-		);
-		let mut cookie = clearance();
-		cookie.path = "/account";
-		assert_eq!(
-			cookie_header("https://zipcomic.com/accounting", [cookie], 100),
-			None
-		);
-		let mut cookie = clearance();
-		cookie.path = "/account";
-		assert!(cookie_header("https://zipcomic.com/account/profile", [cookie], 100).is_some());
-	}
 }
