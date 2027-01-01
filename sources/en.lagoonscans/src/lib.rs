@@ -9,7 +9,7 @@ use aidoku::{
 	},
 	prelude::*,
 };
-use core::cmp::Reverse;
+use core::{cell::RefCell, cmp::Reverse};
 use mangathemesia::{Impl, MangaThemesia, Params, helpers::ElementImageAttr};
 
 mod helpers;
@@ -20,11 +20,15 @@ use models::Catalogue;
 const BASE_URL: &str = "https://lagoonscans.com";
 const PAGE_SIZE: usize = 40;
 
-struct LagoonScans;
+#[derive(Default)]
+struct LagoonScans {
+	// Names the copy of the list that the last search opened with
+	list_time: RefCell<i64>,
+}
 
 impl Impl for LagoonScans {
 	fn new() -> Self {
-		Self
+		Self::default()
 	}
 
 	fn params(&self) -> Params {
@@ -43,9 +47,13 @@ impl Impl for LagoonScans {
 		filters: Vec<FilterValue>,
 	) -> Result<MangaPageResult> {
 		// The list is cached for hours at each address, so the site asks for a new one every five minutes.
+		// Later pages keep the first page's address, or an update in between would shift the results.
+		let mut list_time = self.list_time.borrow_mut();
+		if page <= 1 || *list_time == 0 {
+			*list_time = current_date() / 300;
+		}
 		let mut series = Request::get(format!(
-			"{BASE_URL}/wp-content/uploads/lagoon/all.js?t={}",
-			current_date() / 300
+			"{BASE_URL}/wp-content/uploads/lagoon/all.js?t={list_time}"
 		))?
 		.json_owned::<Catalogue>()?
 		.into_series();
@@ -127,6 +135,8 @@ impl Impl for LagoonScans {
 				.map(|text| text.trim().replace('\n', "  \n"))
 				.filter(|text| !text.is_empty());
 			manga.url = Some(url);
+			// Every type is drawn as a long strip, "Manga" and "Comic" included.
+			manga.viewer = Viewer::Webtoon;
 
 			for row in root.select("dl > div").into_iter().flatten() {
 				let Some(value) = row.select_first("dd").and_then(|el| el.text()) else {
@@ -149,14 +159,6 @@ impl Impl for LagoonScans {
 					"Author" => manga.authors = Some(names()),
 					"Artist" => manga.artists = Some(names()),
 					"Status" => manga.status = self.get_manga_status(&value),
-					"Type" => {
-						manga.viewer = match value.as_str() {
-							"Manga" => Viewer::RightToLeft,
-							"Manhwa" | "Manhua" => Viewer::Webtoon,
-							"Comic" => Viewer::LeftToRight,
-							_ => Viewer::Unknown,
-						}
-					}
 					_ => {}
 				}
 			}
