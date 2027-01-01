@@ -1,0 +1,35 @@
+{
+	"info": {
+		"id": "en.springtoons",
+		"name": "Spring Toons",
+		"version": 1,
+		"url": "https://springtoons.org",
+		"contentRating": 2,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.7.1"
+	},
+	"listings": [
+		{
+			"id": "popular",
+			"name": "Popular"
+		},
+		{
+			"id": "trending",
+			"name": "Trending Weekly"
+		},
+		{
+			"id": "updated",
+			"name": "Recently Updated"
+		},
+		{
+			"id": "completed",
+			"name": "Completed"
+		},
+		{
+			"id": "added",
+			"name": "Recently Added"
+		}
+	]
+}
