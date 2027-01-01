@@ -1,0 +1,199 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"canAscend": false,
+		"options": [
+			"Popularity",
+			"Alphabetical",
+			"Rating",
+			"Latest Chapters",
+			"News"
+		]
+	},
+	{
+		"type": "select",
+		"id": "type",
+		"title": "Type",
+		"options": [
+			"Any",
+			"Japanese Manga",
+			"Korean Manhwa",
+			"Chinese Manhua",
+			"European Manga",
+			"American Manga",
+			"Hong Kong Manga",
+			"Other Manga"
+		],
+		"ids": [
+			"",
+			"1",
+			"2",
+			"3",
+			"4",
+			"5",
+			"6",
+			"7"
+		]
+	},
+	{
+		"type": "select",
+		"id": "status",
+		"title": "Status",
+		"options": [
+			"Any",
+			"Completed",
+			"Ongoing"
+		],
+		"ids": [
+			"",
+			"completed",
+			"on_going"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "genres",
+		"title": "Genres",
+		"isGenre": true,
+		"canExclude": true,
+		"options": [
+			"Action",
+			"Adult",
+			"Adventure",
+			"Comedy",
+			"Doujinshi",
+			"Drama",
+			"Ecchi",
+			"Fantasy",
+			"Gender Bender",
+			"Harem",
+			"Historical",
+			"Horror",
+			"Josei",
+			"Lolicon",
+			"Martial Arts",
+			"Mature",
+			"Mecha",
+			"Mystery",
+			"One Shot",
+			"Psychological",
+			"Romance",
+			"School Life",
+			"Sci-fi",
+			"Seinen",
+			"Shotacon",
+			"Shoujo",
+			"Shoujo Ai",
+			"Shounen",
+			"Shounen Ai",
+			"Slice of Life",
+			"Smut",
+			"Sports",
+			"Supernatural",
+			"Tragedy",
+			"Webtoons",
+			"Yaoi",
+			"Yuri"
+		],
+		"ids": [
+			"1-action",
+			"31-adult",
+			"2-adventure",
+			"3-comedy",
+			"29-doujinshi",
+			"12-drama",
+			"22-ecchi",
+			"4-fantasy",
+			"16-gender-bender",
+			"23-harem",
+			"5-historical",
+			"6-horror",
+			"17-josei",
+			"36-lolicon",
+			"7-martial-arts",
+			"26-mature",
+			"34-mecha",
+			"8-mystery",
+			"32-one-shot",
+			"18-psychological",
+			"9-romance",
+			"14-school-life",
+			"21-sci-fi",
+			"19-seinen",
+			"35-shotacon",
+			"15-shoujo",
+			"24-shoujo-ai",
+			"13-shounen",
+			"10-shounen-ai",
+			"20-slice-of-life",
+			"33-smut",
+			"30-sports",
+			"11-supernatural",
+			"27-tragedy",
+			"37-webtoons",
+			"28-yaoi",
+			"25-yuri"
+		]
+	},
+	{
+		"type": "select",
+		"id": "rating",
+		"title": "Rating",
+		"hideFromHeader": true,
+		"options": [
+			"Any",
+			"More Than 4 Stars",
+			"More Than 3 Stars",
+			"More Than 2 Stars",
+			"More Than 1 Star",
+			"Less Than 5 Stars",
+			"Less Than 4 Stars",
+			"Less Than 3 Stars",
+			"Less Than 2 Stars"
+		],
+		"ids": [
+			"",
+			"gt-4",
+			"gt-3",
+			"gt-2",
+			"gt-1",
+			"lt-5",
+			"lt-4",
+			"lt-3",
+			"lt-2"
+		]
+	},
+	{
+		"type": "text",
+		"id": "author",
+		"title": "Author",
+		"placeholder": "Author name",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "artist",
+		"title": "Artist",
+		"placeholder": "Artist name",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "released-eq",
+		"title": "Released In",
+		"placeholder": "Year",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "released-lt",
+		"title": "Released Before",
+		"placeholder": "Year",
+		"hideFromHeader": true
+	},
+	{
+		"type": "note",
+		"text": "Sorting works while browsing by status and up to one genre. Any other filter, or a search, uses the site's own order."
+	}
+]
