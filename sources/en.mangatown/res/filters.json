@@ -1,0 +1,160 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"canAscend": false,
+		"options": [
+			"Views",
+			"A-Z",
+			"Rating",
+			"Latest Updated"
+		]
+	},
+	{
+		"type": "select",
+		"id": "demographic",
+		"title": "Demographic",
+		"isGenre": true,
+		"usesTagStyle": false,
+		"options": [
+			"Any",
+			"Shounen",
+			"Seinen",
+			"Shoujo",
+			"Shoujo Ai",
+			"Josei",
+			"Shounen Ai",
+			"Yaoi",
+			"Yuri"
+		],
+		"ids": [
+			"",
+			"Shounen",
+			"Seinen",
+			"Shoujo",
+			"Shoujo Ai",
+			"Josei",
+			"Shounen Ai",
+			"Yaoi",
+			"Yuri"
+		]
+	},
+	{
+		"type": "select",
+		"id": "completed",
+		"title": "Status",
+		"options": [
+			"Any",
+			"Completed",
+			"Ongoing"
+		],
+		"ids": [
+			"",
+			"1",
+			"0"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "genres",
+		"title": "Genres",
+		"isGenre": true,
+		"canExclude": true,
+		"options": [
+			"4 Koma",
+			"Action",
+			"Adventure",
+			"Comedy",
+			"Cooking",
+			"Doujinshi",
+			"Drama",
+			"Ecchi",
+			"Fantasy",
+			"Gender Bender",
+			"Harem",
+			"Historical",
+			"Horror",
+			"Martial Arts",
+			"Mature",
+			"Mecha",
+			"Music",
+			"Mystery",
+			"One Shot",
+			"Psychological",
+			"Reverse Harem",
+			"Romance",
+			"School Life",
+			"Sci Fi",
+			"Shotacon",
+			"Slice Of Life",
+			"Smut",
+			"Sports",
+			"Supernatural",
+			"Suspense",
+			"Tragedy",
+			"Vampire",
+			"Webtoons",
+			"Youkai"
+		]
+	},
+	{
+		"type": "select",
+		"id": "rating",
+		"title": "Rating",
+		"hideFromHeader": true,
+		"options": [
+			"Any",
+			"More Than 4 Stars",
+			"More Than 3 Stars",
+			"More Than 2 Stars",
+			"More Than 1 Star",
+			"Less Than 5 Stars",
+			"Less Than 4 Stars",
+			"Less Than 3 Stars",
+			"Less Than 2 Stars"
+		],
+		"ids": [
+			"",
+			"gt-4",
+			"gt-3",
+			"gt-2",
+			"gt-1",
+			"lt-5",
+			"lt-4",
+			"lt-3",
+			"lt-2"
+		]
+	},
+	{
+		"type": "text",
+		"id": "author",
+		"title": "Author",
+		"placeholder": "Author name",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "artist",
+		"title": "Artist",
+		"placeholder": "Artist name",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "released-eq",
+		"title": "Released In",
+		"placeholder": "Year",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "released-lt",
+		"title": "Released Before",
+		"placeholder": "Year",
+		"hideFromHeader": true
+	},
+	{
+		"type": "note",
+		"text": "Sorting works while browsing with up to one genre. A search, more genres, an excluded genre or any filter below the genres uses the site's own order."
+	}
+]
