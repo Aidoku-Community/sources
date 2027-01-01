@@ -1,7 +1,7 @@
 use crate::{BASE_URL, BatCave, BatCaveHtml, discovery, guides};
 use aidoku::{
 	Home, HomeLayout, HomePartialResult, Listing, ListingProvider, MangaPageResult, Result,
-	alloc::{String, Vec},
+	alloc::{String, Vec, vec},
 	imports::{defaults::defaults_get, net::Request, std::send_partial_result},
 	prelude::*,
 };
@@ -9,7 +9,7 @@ use aidoku::{
 impl Home for BatCave {
 	fn get_home(&self) -> Result<HomeLayout> {
 		let html = Request::get(BASE_URL)?.batcave_html()?;
-		let mut components = discovery::home_sections(&html);
+		let components = discovery::home_sections(&html);
 		if components.is_empty() {
 			bail!("BatCave's home page had no comics. Verify BatCave Access and retry.")
 		}
@@ -21,9 +21,12 @@ impl Home for BatCave {
 		});
 		let genres = discovery::selected_genres(&html, &selected);
 		// Publish useful content before fetching bounded genre previews.
-		send_partial_result(&HomePartialResult::Layout(HomeLayout {
-			components: components.clone(),
-		}));
+		let partial = HomePartialResult::Layout(HomeLayout { components });
+		send_partial_result(&partial);
+		let mut components = match partial {
+			HomePartialResult::Layout(layout) => layout.components,
+			HomePartialResult::Component(component) => vec![component],
+		};
 		for listing in genres {
 			let Some(url) = discovery::listing_url(&listing, 1) else {
 				continue;
@@ -39,8 +42,11 @@ impl Home for BatCave {
 			if let Ok(links) = data
 				&& let Some(component) = discovery::reel(listing.name.clone(), links, Some(listing))
 			{
-				send_partial_result(&HomePartialResult::Component(component.clone()));
-				components.push(component);
+				let partial = HomePartialResult::Component(component);
+				send_partial_result(&partial);
+				if let HomePartialResult::Component(component) = partial {
+					components.push(component);
+				}
 			}
 		}
 		Ok(HomeLayout { components })

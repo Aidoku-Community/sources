@@ -4,7 +4,7 @@ use aidoku::{
 	MangaPageResult, MangaStatus, Page, PageContent, Result, Source, Viewer, WebLoginHandler,
 	alloc::{String, Vec},
 	helpers::uri::encode_uri_component,
-	imports::{html::Document, js::WebView, net::Request, std::sleep},
+	imports::{js::WebView, net::Request, std::sleep},
 	prelude::*,
 };
 
@@ -15,9 +15,8 @@ mod home;
 mod models;
 mod parsing;
 
+use helpers::{BatCaveHtml, chosen_character, credits, search_segments, series_chapters};
 use models::*;
-
-use crate::helpers::BatCaveHtml;
 
 const BASE_URL: &str = "https://batcave.biz";
 const REFERER: &str = "https://batcave.biz/";
@@ -28,101 +27,6 @@ const VERIFY_KEY: &str = "verify";
 const TRUST_COOKIE_KEY: &str = "__guard_trust";
 
 struct BatCave;
-
-/// The chapters on a series page, newest first as the site lists them.
-fn series_chapters(html: &Document, title: &str) -> Result<Vec<Chapter>> {
-	let script_data = html
-		.select_first(".page__chapters-list > script")
-		.and_then(|x| x.data())
-		.ok_or(error!("No script data"))?;
-
-	let json_str = script_data
-		.strip_prefix("window.__DATA__ = ")
-		.and_then(|x| x.strip_suffix(";"))
-		.unwrap_or_default();
-
-	let chapter_list = serde_json::from_str::<ChapterList>(json_str)?;
-
-	Ok(chapter_list
-		.chapters
-		.into_iter()
-		.map(|chapter| chapter.into_chapter(chapter_list.news_id, title))
-		.collect())
-}
-
-/// The `/ComicList/` path segments for the chosen filters, in the site's order.
-fn search_segments(filters: Vec<FilterValue>) -> Vec<String> {
-	let (mut years, mut publishers, mut genres, mut names) =
-		(Vec::new(), Vec::new(), Vec::new(), Vec::new());
-	for filter in filters {
-		match filter {
-			FilterValue::Range { from, to, .. } => {
-				if let Some(from) = from {
-					years.push(format!("y[from]={}", from));
-				}
-				if let Some(to) = to {
-					years.push(format!("y[to]={}", to));
-				}
-			}
-			FilterValue::MultiSelect {
-				id,
-				included,
-				excluded,
-			} => {
-				let (segments, key) = match id.as_str() {
-					"publisher" => (&mut publishers, "p"),
-					"genre" => (&mut genres, "g"),
-					_ => continue,
-				};
-				if !included.is_empty() {
-					segments.push(format!("{key}={}", included.join(",")));
-				}
-				if !excluded.is_empty() {
-					segments.push(format!("exc_{key}={}", excluded.join(",")));
-				}
-			}
-			FilterValue::Text { id, value } => {
-				let key = match id.as_str() {
-					"author" => "w",
-					"artist" => "a",
-					_ => continue,
-				};
-				let value = value.trim();
-				if !value.is_empty() {
-					names.push(format!("{key}={}", encode_uri_component(value)));
-				}
-			}
-			_ => {}
-		}
-	}
-	[years, publishers, genres, names].concat()
-}
-
-fn chosen_character(filters: &[FilterValue]) -> Option<String> {
-	filters.iter().find_map(|filter| match filter {
-		FilterValue::Select { id, value } if id == "character" => discovery::filter_options(id)
-			.into_iter()
-			.any(|(known, _)| !known.is_empty() && known == *value)
-			.then(|| value.clone()),
-		_ => None,
-	})
-}
-
-/// The names in a series page's "Writer: A, B" line, keeping suffixes with names.
-fn credits(line: &str, label: &str) -> Option<Vec<String>> {
-	let mut names: Vec<String> = Vec::new();
-	for name in line.strip_prefix(label)?.split(',').map(str::trim) {
-		if matches!(name, "Jr." | "Jr" | "Sr." | "Sr" | "II" | "III" | "IV")
-			&& let Some(last) = names.last_mut()
-		{
-			last.push_str(", ");
-			last.push_str(name);
-		} else if !name.is_empty() {
-			names.push(name.into());
-		}
-	}
-	Some(names).filter(|names| !names.is_empty())
-}
 
 impl Source for BatCave {
 	fn new() -> Self {
@@ -151,7 +55,7 @@ impl Source for BatCave {
 		if query.is_none()
 			&& let Some(character) = chosen_character(&filters)
 		{
-			return discovery::character(&character, page);
+			return discovery::character(character, page);
 		}
 
 		let url = if let Some(query) = query {

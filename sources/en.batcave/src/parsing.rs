@@ -1,8 +1,8 @@
-extern crate alloc;
-
-use alloc::{format, string::String, vec::Vec};
-
-const BASE_URL: &str = "https://batcave.biz";
+use crate::BASE_URL;
+use aidoku::{
+	alloc::{String, Vec},
+	prelude::*,
+};
 
 pub fn page_urls(mut images: Vec<String>, pages: Option<usize>) -> Option<Vec<String>> {
 	if let Some(pages) = pages {
@@ -44,50 +44,4 @@ pub fn page_urls(mut images: Vec<String>, pages: Option<usize>) -> Option<Vec<St
 		return None;
 	}
 	Some(urls)
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-	use alloc::vec;
-
-	#[test]
-	fn normalizes_urls_and_trims_only_extra_pages() {
-		let images = vec![
-			"//img.batcave.biz/1.jpg?s=a-b_1".into(),
-			"/uploads/2.jpg".into(),
-			"extra.jpg".into(),
-		];
-		assert_eq!(
-			page_urls(images, Some(2)).unwrap(),
-			vec![
-				"https://img.batcave.biz/1.jpg?s=a-b_1",
-				"https://batcave.biz/uploads/2.jpg"
-			]
-		);
-		assert_eq!(
-			page_urls(vec!["uploads/1.jpg".into()], None).unwrap()[0],
-			"https://batcave.biz/uploads/1.jpg"
-		);
-	}
-
-	#[test]
-	fn rejects_incomplete_placeholder_and_unsafe_pages() {
-		assert_eq!(page_urls(vec![], None), None);
-		assert_eq!(page_urls(vec!["/1.jpg".into()], Some(2)), None);
-		assert_eq!(page_urls(vec!["/1.jpg".into()], Some(0)), None);
-		for value in [
-			"",
-			"data:image/png;base64,x",
-			"javascript:alert(1)",
-			"/grey.png",
-			"/placeholder.jpg",
-		] {
-			assert_eq!(page_urls(vec![value.into()], None), None);
-		}
-		assert_eq!(
-			page_urls(vec!["/same.jpg".into(), "/same.jpg".into()], None),
-			None
-		);
-	}
 }

@@ -1,6 +1,7 @@
 use crate::{
 	BASE_URL, discovery,
 	helpers::{self, BatCaveHtml},
+	models::Contents,
 };
 use aidoku::{
 	Chapter, Listing, ListingKind, Manga, MangaPageResult, Result, UpdateStrategy, Viewer,
@@ -32,7 +33,6 @@ pub fn issue_entry(element: &Element) -> Option<Manga> {
 		title: discovery::text(element, ".poster__title")?,
 		cover: discovery::cover(element),
 		url: Some(url),
-		viewer: Viewer::LeftToRight,
 		..Default::default()
 	})
 }
@@ -92,14 +92,6 @@ pub fn guide_manga(id: &str, title: String, cover: Option<String>) -> Manga {
 const MAX_GUIDE_PAGES: i32 = 100;
 const MAX_SERIES: usize = 60;
 const BATCH_SIZE: usize = 5;
-
-struct Contents {
-	intro: Option<String>,
-	/// The site's count of comics in the guide.
-	total: Option<u32>,
-	/// `None` when the guide is too large to list.
-	chapters: Option<Vec<Chapter>>,
-}
 
 /// Fills a guide page with its description and reading order as chapters.
 pub fn update_guide(mut manga: Manga, needs_details: bool, needs_chapters: bool) -> Result<Manga> {
@@ -181,13 +173,12 @@ pub fn series_guides(html: &Document) -> Vec<String> {
 					folder_id(&url)?;
 					// The guide's size sits in a nested span, outside its own text.
 					let name = element.own_text()?;
-					let name = name.trim();
 					if name.is_empty() {
 						return None;
 					}
 					let label = name.replace('[', "\\[").replace(']', "\\]");
 					let path = url.strip_prefix(BASE_URL)?;
-					Some(format!("[{label} →]({})", list_url(path, name)))
+					Some(format!("[{label} →]({})", list_url(path, &name)))
 				})
 				.collect()
 		})
@@ -198,7 +189,7 @@ pub fn series_guides(html: &Document) -> Vec<String> {
 fn intro(html: &Document) -> Option<String> {
 	html.select_first("#dle-content .p8h-fintro")?
 		.text()
-		.filter(|text| !text.trim().is_empty())
+		.filter(|text| !text.is_empty())
 }
 
 /// The highest page number the pagination links to.
@@ -259,7 +250,7 @@ fn contents(id: &str) -> Result<Contents> {
 
 	let complete = !has_next && last <= MAX_GUIDE_PAGES && series_count(&entries) <= MAX_SERIES;
 	let chapters = if complete {
-		Some(chapters(&entries)?)
+		Some(chapters(entries)?)
 	} else {
 		None
 	};
@@ -278,7 +269,7 @@ fn last_page(url: &str) -> i32 {
 }
 
 /// Every issue in the guide, newest first as Aidoku expects (last in the guide first).
-fn chapters(entries: &[Manga]) -> Result<Vec<Chapter>> {
+fn chapters(entries: Vec<Manga>) -> Result<Vec<Chapter>> {
 	let series: Vec<&Manga> = entries
 		.iter()
 		.filter(|entry| reader_key(&entry.key).is_none())
@@ -296,7 +287,7 @@ fn chapters(entries: &[Manga]) -> Result<Vec<Chapter>> {
 				bail!("Could not load a series in this guide. Try again.");
 			};
 			let html = helpers::check(response.get_html()?)?;
-			let mut list = crate::series_chapters(&html, "")?;
+			let mut list = helpers::series_chapters(&html, "")?;
 			list.reverse();
 			series_lists.push(list);
 		}
@@ -308,9 +299,9 @@ fn chapters(entries: &[Manga]) -> Result<Vec<Chapter>> {
 	for entry in entries {
 		let list = if reader_key(&entry.key).is_some() {
 			vec![Chapter {
-				key: entry.key.clone(),
-				title: Some(entry.title.clone()),
-				url: entry.url.clone(),
+				key: entry.key,
+				title: Some(entry.title),
+				url: entry.url,
 				..Default::default()
 			}]
 		} else {
@@ -367,7 +358,7 @@ fn grid_tiles(html: &Document) -> Vec<Element> {
 fn starter_section(html: &Document) -> Option<Element> {
 	html.select("#dle-content .folder-static")?.find(|section| {
 		discovery::text(section, ".sect__title")
-			.is_some_and(|title| title.trim().eq_ignore_ascii_case("Starter packs"))
+			.is_some_and(|title| title.eq_ignore_ascii_case("Starter packs"))
 	})
 }
 

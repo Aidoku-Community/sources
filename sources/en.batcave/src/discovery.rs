@@ -1,7 +1,7 @@
 use crate::{BASE_URL, BatCaveHtml};
 use aidoku::{
 	Chapter, FilterItem, FilterValue, HomeComponent, HomeComponentValue, Link, LinkValue, Listing,
-	Manga, MangaPageResult, MangaWithChapter, Result, Viewer,
+	Manga, MangaPageResult, MangaWithChapter, Result,
 	alloc::{String, Vec, collections::BTreeSet, string::ToString, vec},
 	imports::{
 		html::{Document, Element},
@@ -37,14 +37,14 @@ pub fn series_key(url: &str) -> Option<&str> {
 pub fn select_text(html: &Document, selector: &str) -> Option<String> {
 	html.select_first(selector)?
 		.text()
-		.filter(|s| !s.trim().is_empty())
+		.filter(|s| !s.is_empty())
 }
 
 pub fn text(element: &Element, selector: &str) -> Option<String> {
 	element
 		.select_first(selector)?
 		.text()
-		.filter(|s| !s.trim().is_empty())
+		.filter(|s| !s.is_empty())
 }
 
 pub fn cover(element: &Element) -> Option<String> {
@@ -63,7 +63,6 @@ fn manga(element: &Element, title_selector: &str) -> Option<Manga> {
 		title: text(element, title_selector)?,
 		cover: cover(element),
 		url: Some(url),
-		viewer: Viewer::LeftToRight,
 		..Default::default()
 	})
 }
@@ -103,7 +102,7 @@ pub fn home_links(entries: Vec<Manga>) -> Vec<Link> {
 
 /// Cards for a genre row, taking the year from the list page.
 pub fn preview_links(html: &Document, entries: Vec<Manga>) -> Vec<Link> {
-	let years: Vec<(String, String)> = html
+	let mut years: Vec<(String, String)> = html
 		.select("#dle-content > .readed")
 		.map(|rows| {
 			rows.filter_map(|row| {
@@ -122,8 +121,8 @@ pub fn preview_links(html: &Document, entries: Vec<Manga>) -> Vec<Link> {
 		.map(|manga| {
 			let year = years
 				.iter()
-				.find(|(key, _)| *key == manga.key)
-				.map(|(_, year)| year.clone());
+				.position(|(key, _)| *key == manga.key)
+				.map(|index| years.swap_remove(index).1);
 			home_link(manga, year)
 		})
 		.collect()
@@ -149,7 +148,6 @@ pub fn catalog_entry(element: &Element) -> Option<Manga> {
 		title: link.own_text()?,
 		cover: cover(element),
 		url: Some(url),
-		viewer: Viewer::LeftToRight,
 		..Default::default()
 	})
 }
@@ -232,7 +230,7 @@ fn sidebar(html: &Document, heading: &str) -> Vec<Manga> {
 	let Some(block) = html.select(".side-block").and_then(|mut blocks| {
 		blocks.find(|block| {
 			text(block, ".side-block__title")
-				.is_some_and(|title| title.trim().eq_ignore_ascii_case(heading))
+				.is_some_and(|title| title.eq_ignore_ascii_case(heading))
 		})
 	}) else {
 		return Vec::new();
@@ -273,7 +271,6 @@ fn newest_issue(row: &Element) -> Option<MangaWithChapter> {
 			key: series_key(&series_url)?.to_string(),
 			cover: cover(row),
 			url: Some(series_url),
-			viewer: Viewer::LeftToRight,
 			title,
 			..Default::default()
 		},
@@ -470,10 +467,7 @@ pub fn home_sections(html: &Document) -> Vec<HomeComponent> {
 }
 
 fn genre_name(label: &str) -> &str {
-	label
-		.rsplit_once(" (")
-		.map_or(label, |(name, _)| name)
-		.trim()
+	label.rsplit_once(" (").map_or(label, |(name, _)| name)
 }
 
 fn genre_listing(id: &str, name: String) -> Option<Listing> {
