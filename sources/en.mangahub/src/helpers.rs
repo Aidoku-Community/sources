@@ -21,16 +21,18 @@ pub fn split_list(text: Option<&str>, separator: char) -> Option<Vec<String>> {
 
 // Listings carry genre names and settings carry slugs: `Boys' Love` is `boys-love`
 pub fn has_genre(names: Option<&str>, slugs: &[String]) -> bool {
-	let letters = |text: &str| -> String {
-		text.chars()
-			.filter(|c| c.is_ascii_alphanumeric())
-			.map(|c| c.to_ascii_lowercase())
-			.collect()
-	};
 	names
 		.unwrap_or_default()
 		.split(',')
-		.any(|name| slugs.iter().any(|slug| letters(slug) == letters(name)))
+		.any(|name| slugs.contains(&slugify(name)))
+}
+
+fn slugify(name: &str) -> String {
+	name.split(|c: char| !c.is_ascii_alphanumeric())
+		.filter(|part| !part.is_empty())
+		.map(str::to_ascii_lowercase)
+		.collect::<Vec<_>>()
+		.join("-")
 }
 
 pub fn status(status: Option<&str>) -> MangaStatus {

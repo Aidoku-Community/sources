@@ -29,8 +29,12 @@ impl MangaHub {
 			"{{chapter(x:m01,slug:{},number:{chapter_key}){{pages}}}}",
 			json!(manga_key)
 		);
-		let cached = self.access_key.borrow().clone();
-		let data = match cached.map(|key| api::fetch::<ChapterData>(&query, Some(&key))) {
+		let cached = self
+			.access_key
+			.borrow()
+			.as_deref()
+			.map(|key| api::fetch::<ChapterData>(&query, Some(key)));
+		let data = match cached {
 			Some(Ok(data)) => data,
 			// Keys run out; the chapter page issues a new one
 			_ => {
