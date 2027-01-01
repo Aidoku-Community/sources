@@ -72,8 +72,8 @@ impl Source for Rawkuma {
 	) -> Result<MangaPageResult> {
 		let mut params = QueryParameters::new();
 		params.push("page", Some(&page.to_string()));
-		if let Some(query) = query.as_deref() {
-			params.push("q", Some(query));
+		if query.is_some() {
+			params.push("q", query.as_deref());
 		}
 
 		for filter in filters {
@@ -104,15 +104,15 @@ impl Source for Rawkuma {
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
-		let key = manga.key.clone();
-		let slug = manga_slug(&key);
-
 		let mut requests = Vec::new();
 		if needs_details {
-			requests.push(Request::get(format!("{API_URL}/series/{slug}"))?);
+			requests.push(Request::get(format!(
+				"{API_URL}/series/{}",
+				manga_slug(&manga.key)
+			))?);
 		}
 		if needs_chapters {
-			requests.push(chapters_request(slug, 1)?);
+			requests.push(chapters_request(manga_slug(&manga.key), 1)?);
 		}
 		let mut responses = Request::send_all(requests).into_iter();
 
@@ -120,13 +120,14 @@ impl Source for Rawkuma {
 			response?
 				.get_json_owned::<ApiResponse<SeriesDetails>>()?
 				.data
-				.update(&mut manga, slug);
+				.update(&mut manga);
 			if needs_chapters {
 				send_partial_result(&manga);
 			}
 		}
 
 		if needs_chapters && let Some(response) = responses.next() {
+			let slug = manga_slug(&manga.key);
 			let ApiResponse { data, pagination } =
 				response?.get_json_owned::<ApiResponse<Vec<ChapterEntry>>>()?;
 			let mut entries = data;

@@ -1,4 +1,4 @@
-use crate::{chapter_key, chapter_url, manga_key, manga_url};
+use crate::{chapter_key, chapter_url, manga_key, manga_slug, manga_url};
 use aidoku::{
 	Chapter, ContentRating, Manga, MangaPageResult, MangaStatus, MangaWithChapter, Viewer,
 	alloc::{String, Vec},
@@ -133,7 +133,7 @@ fn names(values: Vec<Named>) -> Vec<String> {
 }
 
 impl SeriesDetails {
-	pub fn update(self, manga: &mut Manga, slug: &str) {
+	pub fn update(self, manga: &mut Manga) {
 		let tags = names(self.genres);
 		manga.content_rating = if tags
 			.iter()
@@ -161,7 +161,7 @@ impl SeriesDetails {
 		manga.authors = Some(names(self.authors));
 		manga.artists = Some(names(self.artists));
 		manga.tags = Some(tags);
-		manga.url = Some(manga_url(slug));
+		manga.url = Some(manga_url(manga_slug(&manga.key)));
 	}
 }
 
