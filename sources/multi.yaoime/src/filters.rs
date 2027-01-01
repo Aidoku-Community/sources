@@ -121,6 +121,13 @@ impl DynamicFilters for YaoiMe {
 				..Default::default()
 			}
 			.into(),
+			TextFilter {
+				id: "publisher".into(),
+				title: Some("Publisher".into()),
+				hide_from_header: Some(true),
+				placeholder: Some("Publisher".into()),
+			}
+			.into(),
 		]);
 		Ok(filters)
 	}

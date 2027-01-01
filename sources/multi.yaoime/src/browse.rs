@@ -10,7 +10,20 @@ use aidoku::{
 };
 
 // Sorts in `filters.json` order.
-pub const SORTS: [&str; 6] = ["update", "create", "popular", "rating", "chapters", "az"];
+pub const SORTS: [&str; 12] = [
+	"relevance",
+	"az",
+	"update",
+	"create",
+	"random",
+	"popular",
+	"rating",
+	"chapters",
+	"pages",
+	"year",
+	"volumes",
+	"pubstart",
+];
 
 #[derive(Default)]
 pub struct BrowseParams {
@@ -28,8 +41,13 @@ pub struct BrowseParams {
 impl BrowseParams {
 	pub fn new(query: Option<String>) -> Self {
 		Self {
+			// The site ranks by relevance only when there is text to search for.
+			sort: if query.is_some() {
+				"relevance"
+			} else {
+				"update"
+			},
 			query,
-			sort: SORTS[0],
 			settings: SiteSettings::current(),
 			..Default::default()
 		}
@@ -101,6 +119,7 @@ impl BrowseParams {
 			FilterValue::Text { id, value } => match id.as_str() {
 				"author" => self.selects.push(("author", value)),
 				"artist" => self.selects.push(("artist", value)),
+				"publisher" => self.selects.push(("publisher", value)),
 				"pages" => self.selects.push(("minPages", value)),
 				_ => {}
 			},
@@ -122,7 +141,16 @@ impl BrowseParams {
 		}
 		query.push("langs", Some(&self.settings.chapter_langs.join(",")));
 		query.push_encoded("sort", Some(self.sort));
-		query.push_encoded("dir", Some(if self.ascending { "asc" } else { "desc" }));
+		// Without a direction each sort starts at its best end: A, the top popularity rank, or the
+		// highest or newest.
+		let reverse = match self.sort {
+			"relevance" | "random" => None,
+			"az" | "popular" => Some("desc"),
+			_ => Some("asc"),
+		};
+		if self.ascending && reverse.is_some() {
+			query.push_encoded("dir", reverse);
+		}
 		for (name, value) in &self.selects {
 			query.push(name, Some(value));
 		}
