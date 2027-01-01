@@ -1,0 +1,27 @@
+{
+	"info": {
+		"id": "en.reimanga",
+		"name": "ReiManga",
+		"version": 1,
+		"url": "https://reimanga.net",
+		"contentRating": 2,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.7.1"
+	},
+	"listings": [
+		{
+			"id": "newest",
+			"name": "New Manga"
+		},
+		{
+			"id": "latest",
+			"name": "Latest Updates"
+		},
+		{
+			"id": "scored",
+			"name": "Top Rated"
+		}
+	]
+}
