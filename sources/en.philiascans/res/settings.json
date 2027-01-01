@@ -1,0 +1,28 @@
+[
+	{
+		"type": "group",
+		"title": "Chapters",
+		"footer": "Just Updated still shows new chapters, which start out locked.",
+		"items": [
+			{
+				"type": "switch",
+				"key": "hideLocked",
+				"title": "Hide Locked Chapters",
+				"default": true
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Experimental",
+		"items": [
+			{
+				"type": "switch",
+				"key": "hideWatermark",
+				"title": "Hide Watermark",
+				"subtitle": "Remove the banner pages the site adds to chapters",
+				"default": false
+			}
+		]
+	}
+]

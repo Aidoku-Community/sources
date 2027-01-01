@@ -1,0 +1,27 @@
+{
+	"info": {
+		"id": "en.philiascans",
+		"name": "Philia Scans",
+		"version": 1,
+		"url": "https://philiascans.org",
+		"contentRating": 1,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.4"
+	},
+	"listings": [
+		{
+			"id": "trending",
+			"name": "Hot This Week"
+		},
+		{
+			"id": "free",
+			"name": "Most Free"
+		},
+		{
+			"id": "recently-updated",
+			"name": "Just Updated"
+		}
+	]
+}
