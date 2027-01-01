@@ -1,0 +1,188 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"canAscend": false,
+		"options": [
+			"Updated",
+			"New Series",
+			"Hot This Week",
+			"Top Rated",
+			"Most Free",
+			"A to Z"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "filter_genre",
+		"title": "Genres",
+		"isGenre": true,
+		"canExclude": true,
+		"options": [
+			"Action",
+			"Adventure",
+			"Comedy",
+			"Cooking",
+			"Drama",
+			"Ecchi",
+			"Fantasy",
+			"Gourmet",
+			"Harem",
+			"Historical",
+			"Horror",
+			"Isekai",
+			"Josei",
+			"Mafia",
+			"Magic",
+			"Martial Arts",
+			"Mature",
+			"Monsters",
+			"Music",
+			"Mystery",
+			"Psychological",
+			"Regression",
+			"Reincarnation",
+			"Romance",
+			"School Life",
+			"Sci-Fi",
+			"Seinen",
+			"Shoujo",
+			"Shounen",
+			"Slice of Life",
+			"Supernatural",
+			"Survival",
+			"Thriller",
+			"Tragedy",
+			"Villainess",
+			"War"
+		],
+		"ids": [
+			"action",
+			"adventure",
+			"comedy",
+			"cooking",
+			"drama",
+			"ecchi",
+			"fantasy",
+			"gourmet",
+			"harem",
+			"historical",
+			"horror",
+			"isekai",
+			"josei",
+			"mafia",
+			"magic",
+			"martial-arts",
+			"mature",
+			"monsters",
+			"music",
+			"mystery",
+			"psychological",
+			"regression",
+			"reincarnation",
+			"romance",
+			"school-life",
+			"sci-fi",
+			"seinen",
+			"shoujo",
+			"shounen",
+			"slice-of-life",
+			"supernatural",
+			"survival",
+			"thriller",
+			"tragedy",
+			"villainess",
+			"war"
+		]
+	},
+	{
+		"type": "check",
+		"id": "filter_genre_match_all",
+		"title": "Genre Matching",
+		"name": "Match Every Picked Genre",
+		"hideFromHeader": true
+	},
+	{
+		"type": "check",
+		"id": "free_min",
+		"title": "Free Chapters",
+		"name": "5+ Free Chapters",
+		"hideFromHeader": true
+	},
+	{
+		"type": "multi-select",
+		"id": "filter_status",
+		"title": "Status",
+		"canExclude": false,
+		"options": [
+			"Ongoing",
+			"Completed",
+			"On Hold",
+			"Canceled"
+		],
+		"ids": [
+			"on_going",
+			"completed",
+			"on_hold",
+			"canceled"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "filter_type",
+		"title": "Type",
+		"canExclude": false,
+		"options": [
+			"Manga",
+			"Manhwa",
+			"Manhua",
+			"Webtoon",
+			"Comic"
+		],
+		"ids": [
+			"manga",
+			"manhwa",
+			"manhua",
+			"webtoon",
+			"comic"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "filter_rating",
+		"title": "Content Rating",
+		"canExclude": false,
+		"options": [
+			"Safe",
+			"Suggestive",
+			"Mature",
+			"Erotica"
+		],
+		"ids": [
+			"safe",
+			"suggestive",
+			"mature",
+			"erotica"
+		]
+	},
+	{
+		"type": "range",
+		"id": "rating",
+		"title": "Reader Rating",
+		"min": 0,
+		"max": 10,
+		"decimal": true
+	},
+	{
+		"type": "range",
+		"id": "year",
+		"title": "Year",
+		"min": 1900
+	},
+	{
+		"type": "range",
+		"id": "chapters",
+		"title": "Chapters",
+		"min": 0
+	}
+]
