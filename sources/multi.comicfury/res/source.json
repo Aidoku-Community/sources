@@ -1,0 +1,37 @@
+{
+	"info": {
+		"id": "multi.comicfury",
+		"name": "ComicFury",
+		"version": 1,
+		"url": "https://comicfury.com",
+		"contentRating": 1,
+		"languages": ["All", "en", "es", "pt", "de", "fr", "it", "pl", "ja", "zh", "ru", "fi"],
+		"minAppVersion": "0.8.0"
+	},
+	"config": {
+		"languageSelectType": "single",
+		"supportsTagSearch": true
+	},
+	"listings": [
+		{
+			"id": "recent",
+			"name": "Recently Updated"
+		},
+		{
+			"id": "hot",
+			"name": "Popular Now"
+		},
+		{
+			"id": "popular",
+			"name": "Popular Overall"
+		},
+		{
+			"id": "rating",
+			"name": "Highly Rated"
+		},
+		{
+			"id": "random",
+			"name": "Random"
+		}
+	]
+}
