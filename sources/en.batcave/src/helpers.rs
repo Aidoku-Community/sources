@@ -67,7 +67,7 @@ pub fn series_chapters(html: &Document, title: &str) -> Result<Vec<Chapter>> {
 }
 
 /// The `/ComicList/` path segments for the chosen filters, in the site's order.
-pub fn search_segments(filters: Vec<FilterValue>) -> Vec<String> {
+pub fn search_segments(filters: Vec<FilterValue>) -> Result<Vec<String>> {
 	let (mut years, mut publishers, mut genres, mut names) =
 		(Vec::new(), Vec::new(), Vec::new(), Vec::new());
 	for filter in filters {
@@ -108,10 +108,20 @@ pub fn search_segments(filters: Vec<FilterValue>) -> Vec<String> {
 					names.push(format!("{key}={}", encode_uri_component(value)));
 				}
 			}
+			// A genre chip on a comic's page sends the genre's name.
+			FilterValue::Select { id, value } if id == "genre" => {
+				let Some((id, _)) = discovery::filter_options(&id)
+					.into_iter()
+					.find(|(_, name)| *name == value)
+				else {
+					bail!("BatCave has no list for this genre.")
+				};
+				genres.push(format!("g={id}"));
+			}
 			_ => {}
 		}
 	}
-	[years, publishers, genres, names].concat()
+	Ok([years, publishers, genres, names].concat())
 }
 
 pub fn chosen_character(filters: &[FilterValue]) -> Option<&str> {

@@ -323,10 +323,9 @@ const PUBLISHERS: &[(&str, &str)] = &[
 	("Vertigo", "1522"),
 ];
 
-/// The IDs and names of a packaged search filter, so buttons and chips match it.
+/// The IDs and names the site uses, for Home buttons and genre chips.
 pub fn filter_options(filter: &str) -> Vec<(String, String)> {
-	let Ok(filters) =
-		serde_json::from_str::<serde_json::Value>(include_str!("../res/filters.json"))
+	let Ok(filters) = serde_json::from_str::<serde_json::Value>(include_str!("options.json"))
 	else {
 		return Vec::new();
 	};

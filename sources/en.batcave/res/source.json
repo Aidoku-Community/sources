@@ -16,6 +16,9 @@
 		{ "id": "most-read", "name": "Most read" }
 	],
 	"config": {
-		"hidesFiltersWhileSearching": false
+		"hidesFiltersWhileSearching": false,
+		"supportsArtistSearch": true,
+		"supportsAuthorSearch": true,
+		"supportsTagSearch": true
 	}
 }

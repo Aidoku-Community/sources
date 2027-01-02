@@ -64,7 +64,7 @@ impl Source for BatCave {
 				encode_uri_component(query)
 			)
 		} else {
-			let filters_vec = search_segments(filters);
+			let filters_vec = search_segments(filters)?;
 			if !filters_vec.is_empty() {
 				format!(
 					"{BASE_URL}/ComicList/{}/page/{page}/",
