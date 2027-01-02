@@ -1,21 +1,22 @@
 #![no_std]
 use aidoku::{
 	Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, HashMap, ImageRequestProvider, Manga,
-	MangaPageResult, MangaStatus, Page, PageContent, Result, Source, WebLoginHandler,
-	alloc::{String, Vec, string::ToString, vec},
+	MangaPageResult, MangaStatus, Page, PageContent, Result, Source, Viewer, WebLoginHandler,
+	alloc::{String, Vec},
 	helpers::uri::encode_uri_component,
 	imports::{js::WebView, net::Request, std::sleep},
 	prelude::*,
 };
 
+mod discovery;
+mod guides;
 mod helpers;
 mod home;
 mod models;
 mod parsing;
 
+use helpers::{BatCaveHtml, chosen_character, credits, search_segments, series_chapters};
 use models::*;
-
-use crate::helpers::BatCaveHtml;
 
 const BASE_URL: &str = "https://batcave.biz";
 const REFERER: &str = "https://batcave.biz/";
@@ -38,70 +39,44 @@ impl Source for BatCave {
 		page: i32,
 		filters: Vec<FilterValue>,
 	) -> Result<MangaPageResult> {
+		let query = query.filter(|query| !query.trim().is_empty());
+		let starter = filters.iter().find_map(|filter| match filter {
+			FilterValue::Select { id, value } if id == "browse" => match value.as_str() {
+				"starter" => Some(true),
+				"community" => Some(false),
+				_ => None,
+			},
+			_ => None,
+		});
+		if let Some(starter) = starter {
+			return guides::catalog(starter, query.as_deref().map(str::trim), page);
+		}
+		// A character has its own page, which the site can't combine with filters.
+		if query.is_none()
+			&& let Some(character) = chosen_character(&filters)
+		{
+			return discovery::character(character);
+		}
+
 		let url = if let Some(query) = query {
 			format!(
 				"{BASE_URL}/search/{}/page/{page}/",
 				encode_uri_component(query)
 			)
 		} else {
-			let mut filters_vec = Vec::<String>::new();
-			for filter in filters {
-				match filter {
-					FilterValue::Range { from, to, .. } => {
-						if let Some(from) = from {
-							filters_vec.push(format!("y[from]={}", from));
-						}
-						if let Some(to) = to {
-							filters_vec.push(format!("y[to]={}", to));
-						}
-					}
-					FilterValue::MultiSelect { included, .. } => {
-						filters_vec.push(format!("g={}", included.join(",")));
-					}
-					_ => {}
-				}
-			}
+			let filters_vec = search_segments(filters)?;
 			if !filters_vec.is_empty() {
 				format!(
 					"{BASE_URL}/ComicList/{}/page/{page}/",
 					filters_vec.join("/")
 				)
 			} else {
-				format!(
-					"{BASE_URL}/comix/{}",
-					if page > 1 {
-						format!("page/{page}/")
-					} else {
-						String::new()
-					}
-				)
+				discovery::catalog_url(page)
 			}
 		};
 
 		let html = Request::get(&url)?.batcave_html()?;
-
-		let entries = html
-			.select("#dle-content > .readed")
-			.map(|elements| {
-				elements
-					.filter_map(|element| {
-						let link = element.select_first(".readed__title > a")?;
-						let url = link.attr("abs:href")?;
-						let key = url.strip_prefix(BASE_URL)?.to_string();
-						let cover = element.select_first("img")?.attr("abs:data-src");
-						let title = link.own_text()?;
-						Some(Manga {
-							key,
-							cover,
-							title,
-							url: Some(url),
-							..Default::default()
-						})
-					})
-					.collect::<Vec<Manga>>()
-			})
-			.unwrap_or_default();
-
+		let entries = discovery::catalog_entries(&html);
 		let has_next_page = html
 			.select_first("div.pagination__pages")
 			.and_then(|el| el.children().next_back())
@@ -120,14 +95,20 @@ impl Source for BatCave {
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
+		if guides::reader_key(&manga.key).is_some() {
+			return Ok(guides::update_issue(manga, needs_details, needs_chapters));
+		}
+		if guides::folder_id(&manga.key).is_some() {
+			return guides::update_guide(manga, needs_details, needs_chapters);
+		}
+		manga.viewer = Viewer::LeftToRight;
 		let url = format!("{BASE_URL}{}", manga.key);
 		let html = Request::get(&url)?.batcave_html()?;
 
 		if needs_details {
-			manga.title = html
-				.select_first("header h1")
-				.and_then(|x| x.text())
-				.unwrap_or_default();
+			if let Some(title) = discovery::select_text(&html, "header h1") {
+				manga.title = title;
+			}
 
 			manga.description = html.select_first(".page__text").and_then(|x| x.text());
 
@@ -138,18 +119,45 @@ impl Source for BatCave {
 			manga.artists = html
 				.select_first("ul > li:has(div:contains(Artist))")
 				.and_then(|x| x.text())
-				.and_then(|x| x.strip_prefix("Artist: ").map(|x| x.to_string()))
-				.map(|x| vec![x]);
+				.and_then(|x| credits(&x, "Artist: "));
 
 			manga.authors = html
 				.select_first("ul > li:has(div:contains(Writer))")
 				.and_then(|x| x.text())
-				.and_then(|x| x.strip_prefix("Writer: ").map(|x| x.to_string()))
-				.map(|x| vec![x]);
+				.and_then(|x| credits(&x, "Writer: "));
+
+			let genres = discovery::filter_options("genre");
+			// Guide chips could not be tapped, so they become links under the synopsis.
+			let guide_lines = guides::series_guides(&html);
+			if !guide_lines.is_empty() {
+				let synopsis = manga.description.take().filter(|text| !text.is_empty());
+				// Separate paragraphs leave room to tap one link and not its neighbour.
+				let section = format!("**In Collections**\n\n{}", guide_lines.join("\n\n"));
+				manga.description = Some(match synopsis {
+					Some(synopsis) => format!("{synopsis}\n\n{section}"),
+					None => section,
+				});
+			}
 
 			manga.tags = html.select(".page__tags > a").map(|elements| {
 				elements
-					.map(|element| element.text().unwrap_or_default())
+					.filter(|element| {
+						element
+							.attr("abs:href")
+							.is_none_or(|url| guides::folder_id(&url).is_none())
+					})
+					.filter_map(|element| {
+						// The app opens a chip only when it matches a genre filter's
+						// name exactly, and the site writes them in lower case.
+						element
+							.attr("href")
+							.and_then(|href| {
+								let id = href.split_once("/ComicList/g=")?.1.strip_suffix('/')?;
+								genres.iter().find(|(genre, _)| genre == id)
+							})
+							.map(|(_, name)| name.clone())
+							.or_else(|| element.text().filter(|name| !name.is_empty()))
+					})
 					.collect::<Vec<String>>()
 			});
 
@@ -169,25 +177,7 @@ impl Source for BatCave {
 		}
 
 		if needs_chapters {
-			let script_data = html
-				.select_first(".page__chapters-list > script")
-				.and_then(|x| x.data())
-				.ok_or(error!("No script data"))?;
-
-			let json_str = script_data
-				.strip_prefix("window.__DATA__ = ")
-				.and_then(|x| x.strip_suffix(";"))
-				.unwrap_or_default();
-
-			let chapter_list = serde_json::from_str::<ChapterList>(json_str)?;
-
-			let chapters = chapter_list
-				.chapters
-				.into_iter()
-				.map(|chapter| chapter.into_chapter(chapter_list.news_id, &manga.title))
-				.collect::<Vec<Chapter>>();
-
-			manga.chapters = Some(chapters);
+			manga.chapters = Some(series_chapters(&html, &manga.title)?);
 		}
 
 		Ok(manga)
@@ -239,35 +229,23 @@ impl ImageRequestProvider for BatCave {
 
 impl DeepLinkHandler for BatCave {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
-		let Some(key) = url.strip_prefix(BASE_URL) else {
-			return Ok(None);
-		};
-		let Some((id, slug)) = key.strip_prefix('/').and_then(|path| path.split_once('-')) else {
-			return Ok(None);
-		};
-		let Some(slug) = slug.strip_suffix(".html") else {
-			return Ok(None);
-		};
-
-		if id.is_empty()
-			|| slug.is_empty()
-			|| !id.bytes().all(|byte| byte.is_ascii_digit())
-			|| !slug
-				.bytes()
-				.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-		{
-			return Ok(None);
+		if let Some(key) = url.strip_prefix(BASE_URL).and_then(guides::reader_key) {
+			return Ok(Some(DeepLinkResult::Chapter {
+				manga_key: key.into(),
+				key: key.into(),
+			}));
 		}
-
-		Ok(Some(DeepLinkResult::Manga {
-			key: key.to_string(),
-		}))
+		if let Some((id, name)) = url.strip_prefix(BASE_URL).and_then(guides::guide_link) {
+			return Ok(Some(DeepLinkResult::Listing(guides::listing(id, name))));
+		}
+		Ok(discovery::series_key(&url).map(|key| DeepLinkResult::Manga { key: key.into() }))
 	}
 }
 
 register_source!(
 	BatCave,
 	Home,
+	ListingProvider,
 	ImageRequestProvider,
 	DeepLinkHandler,
 	WebLoginHandler

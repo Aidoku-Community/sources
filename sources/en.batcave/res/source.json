@@ -2,13 +2,23 @@
 	"info": {
 		"id": "en.batcave",
 		"name": "BatCave",
-		"version": 5,
+		"version": 6,
 		"url": "https://batcave.biz",
 		"contentRating": 0,
 		"languages": ["en"],
 		"minAppVersion": "0.9.1"
 	},
+	"listings": [
+		{ "id": "starter-guides", "name": "Starter guides" },
+		{ "id": "community-guides", "name": "Community guides" },
+		{ "id": "recently-updated", "name": "Recently updated" },
+		{ "id": "top-rated", "name": "Top rated" },
+		{ "id": "most-read", "name": "Most read" }
+	],
 	"config": {
-		"hidesFiltersWhileSearching": true
+		"hidesFiltersWhileSearching": false,
+		"supportsArtistSearch": true,
+		"supportsAuthorSearch": true,
+		"supportsTagSearch": true
 	}
 }

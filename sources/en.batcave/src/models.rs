@@ -50,3 +50,11 @@ pub struct PageList {
 	pub images: Vec<String>,
 	pub pages: Option<usize>,
 }
+
+pub struct Contents {
+	pub intro: Option<String>,
+	/// The site's count of comics in the guide.
+	pub total: Option<u32>,
+	/// `None` when the guide is too large to list.
+	pub chapters: Option<Vec<Chapter>>,
+}
