@@ -1,0 +1,69 @@
+[
+	{
+		"type": "group",
+		"title": "Content",
+		"footer": "Japanese books are turned on under Languages. The Category filter in search overrides both, and searching for Hentai shows it even when it's hidden.",
+		"items": [
+			{
+				"type": "multi-select",
+				"key": "translations",
+				"title": "English Translations",
+				"values": [
+					"en",
+					"ut"
+				],
+				"titles": [
+					"Official",
+					"Unofficial"
+				],
+				"default": [
+					"en",
+					"ut"
+				],
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "switch",
+				"key": "showMature",
+				"title": "Show Mature Content",
+				"subtitle": "Show the series in the Hentai genre.",
+				"default": false,
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "switch",
+				"key": "labelEditions",
+				"title": "Label Editions",
+				"subtitle": "Add (Official), (Unofficial) or (Japanese) after titles.",
+				"default": true,
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Experimental",
+		"footer": "Show Illustrations adds a chapter of pictures after each volume; refresh a series after changing either setting. Whole volumes can be too long for the Scroll reader and may close the app, so read them in the Paged one.",
+		"items": [
+			{
+				"type": "switch",
+				"key": "showIllustrations",
+				"title": "Show Illustrations",
+				"default": true
+			},
+			{
+				"type": "switch",
+				"key": "wholeVolumes",
+				"title": "Whole Volumes",
+				"subtitle": "List each volume as one chapter instead of five parts.",
+				"default": false
+			}
+		]
+	}
+]
