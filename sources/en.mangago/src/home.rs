@@ -132,7 +132,7 @@ pub fn layout(mut pages: impl Iterator<Item = Option<Document>>) -> HomeLayout {
 
 	let entries: Vec<_> = page()
 		.and_then(|html| {
-			html.select("div:has(> h2)")?
+			html.select("div:has(h2)")?
 				.find(|heading| heading.text().as_deref() == Some("Week's Top"))?
 				.next()
 		})
