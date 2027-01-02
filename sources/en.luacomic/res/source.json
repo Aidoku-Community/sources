@@ -1,0 +1,19 @@
+{
+	"info": {
+		"id": "en.luacomic",
+		"name": "Lua Comic",
+		"version": 1,
+		"url": "https://luacomic.org",
+		"contentRating": 1,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.4"
+	},
+	"listings": [
+		{
+			"id": "latest",
+			"name": "Latest Updates"
+		}
+	]
+}

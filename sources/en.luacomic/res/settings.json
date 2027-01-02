@@ -1,0 +1,42 @@
+[
+	{
+		"type": "group",
+		"title": "Content",
+		"items": [
+			{
+				"type": "switch",
+				"key": "labelNovels",
+				"title": "Label Novels",
+				"subtitle": "Add (Novel) after the titles of novels.",
+				"default": true,
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "switch",
+				"key": "showAdult",
+				"title": "Show Adult Content",
+				"default": false,
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Chapters",
+		"items": [
+			{
+				"type": "switch",
+				"key": "showLocked",
+				"title": "Show Locked Chapters",
+				"default": false,
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	}
+]
