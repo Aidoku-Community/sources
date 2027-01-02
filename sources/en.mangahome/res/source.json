@@ -1,0 +1,47 @@
+{
+	"info": {
+		"id": "en.mangahome",
+		"name": "MangaHome",
+		"version": 1,
+		"url": "https://www.mangahome.com",
+		"contentRating": 1,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.7.1"
+	},
+	"listings": [
+		{
+			"id": "featured",
+			"name": "Featured Manga"
+		},
+		{
+			"id": "hotyaoi",
+			"name": "Hot Yaoi Manga Releases"
+		},
+		{
+			"id": "latest",
+			"name": "Latest Releases"
+		},
+		{
+			"id": "new",
+			"name": "New Manga"
+		},
+		{
+			"id": "completed",
+			"name": "Completed Shoujo Manga"
+		},
+		{
+			"id": "top-shoujo",
+			"name": "Top Shoujo This Week"
+		},
+		{
+			"id": "top-rated-shoujo",
+			"name": "Top Rated Shoujo"
+		},
+		{
+			"id": "top-yaoi",
+			"name": "Top Yaoi This Week"
+		}
+	]
+}
