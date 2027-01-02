@@ -1,0 +1,22 @@
+{
+	"info": {
+		"id": "en.lnori",
+		"name": "LNori",
+		"version": 1,
+		"url": "https://lnori.com",
+		"contentRating": 1,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	},
+	"listings": [
+		{
+			"id": "popular",
+			"name": "Popular Novels"
+		}
+	],
+	"config": {
+		"supportsAuthorSearch": true
+	}
+}
