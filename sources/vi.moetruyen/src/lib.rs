@@ -1,8 +1,10 @@
 #![no_std]
 use aidoku::{
-	BaseUrlProvider, Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, ImageResponse, Manga,
-	MangaPageResult, Page, PageContent, PageContext, PageImageProcessor, Result, Source,
-	alloc::{String, Vec, format},
+	AidokuError, BaseUrlProvider, Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, Home,
+	HomeComponent, HomeLayout, HomePartialResult, ImageResponse, Listing, ListingKind,
+	ListingProvider, Manga, MangaPageResult, MangaWithChapter, Page, PageContent, PageContext,
+	PageImageProcessor, Result, Source,
+	alloc::{String, Vec, borrow::ToOwned, format, vec},
 	helpers::uri::QueryParameters,
 	imports::{
 		canvas::ImageRef,
@@ -329,8 +331,151 @@ impl BaseUrlProvider for MoeTruyen {
 	}
 }
 
+impl ListingProvider for MoeTruyen {
+	fn get_manga_list(&self, listing: Listing, page: i32) -> Result<MangaPageResult> {
+		match listing.id.as_str() {
+			"latest" => self.get_search_manga_list(None, page, vec![]),
+			_ => Err(AidokuError::Unimplemented),
+		}
+	}
+}
+
+impl Home for MoeTruyen {
+	fn get_home(&self) -> Result<HomeLayout> {
+		send_partial_result(&HomePartialResult::Layout(HomeLayout {
+			components: vec![
+				HomeComponent {
+					title: Some("Truyện Nổi Bật".into()),
+					subtitle: None,
+					value: aidoku::HomeComponentValue::empty_big_scroller(),
+				},
+				HomeComponent {
+					title: Some("Mới Cập Nhật".into()),
+					subtitle: None,
+					value: aidoku::HomeComponentValue::empty_manga_chapter_list(),
+				},
+			],
+		}));
+
+		let base_url = self.get_base_url()?;
+		let doc_html = Request::get(base_url)?
+			.header("Accept-Encoding", "identity")
+			.html()?;
+
+		let featured_manga = doc_html
+			.select("article.featured-slide")
+			.map(|elements| {
+				elements
+					.filter_map(|element| {
+						let title = element
+							.select_first(".featured-slide__content h3 a")
+							.and_then(|el| el.text())
+							.unwrap_or_default();
+
+						let cover_image = element.select_first(".featured-slide__poster img")?;
+						let cover = cover_image
+							.attr("abs:src")
+							.or_else(|| cover_image.attr("data-featured-src"));
+
+						let description = element
+							.select_first("p.featured-slide__description")
+							.and_then(|el| el.text());
+
+						let key = element
+							.select_first("a")?
+							.attr("abs:href")
+							.and_then(|url| helpers::get_manga_key(&url))?;
+
+						Some(Manga {
+							key,
+							title,
+							cover,
+							description,
+							..Default::default()
+						})
+					})
+					.collect::<Vec<Manga>>()
+			})
+			.unwrap_or_default();
+
+		send_partial_result(&HomePartialResult::Component(HomeComponent {
+			title: Some(String::from("Truyện Nổi Bật")),
+			subtitle: None,
+			value: aidoku::HomeComponentValue::BigScroller {
+				entries: featured_manga,
+				auto_scroll_interval: Some(10.0),
+			},
+		}));
+
+		let latest_manga = doc_html
+			.select("section:has(h2:contains(Mới Cập Nhật)) article")
+			.map(|elements| {
+				elements
+					.filter_map(|element| {
+						let manga = element.select_first("img")?;
+						let title = manga.attr("alt")?.strip_prefix("Bìa ").map(String::from)?;
+						let cover = manga.attr("abs:src");
+						let key = element
+							.select_first("a")?
+							.attr("abs:href")
+							.and_then(|url| helpers::get_manga_key(&url))?;
+
+						let chapter = element.select_first(".manga-chapter-label")?;
+						let chapter_url = chapter.attr("abs:href")?;
+						let chapter_key = helpers::get_chapter_key(&chapter_url)?;
+						let number = chapter
+							.text()
+							.and_then(|text| text.split_whitespace().last().map(ToOwned::to_owned))
+							.filter(|number| !number.trim().is_empty())?;
+						let chapter_number = number.parse::<f32>().ok();
+
+						let chapter_title = match chapter_number {
+							None => Some(format!("Chương {number}")),
+							Some(_) => None,
+						};
+
+						Some(MangaWithChapter {
+							manga: Manga {
+								key,
+								title,
+								cover,
+								..Default::default()
+							},
+							chapter: Chapter {
+								key: chapter_key,
+								title: chapter_title,
+								chapter_number,
+								url: Some(chapter_url),
+								..Default::default()
+							},
+						})
+					})
+					.collect::<Vec<MangaWithChapter>>()
+			})
+			.unwrap_or_default();
+
+		send_partial_result(&HomePartialResult::Component(HomeComponent {
+			title: Some(String::from("Mới Cập Nhật")),
+			subtitle: None,
+			value: aidoku::HomeComponentValue::MangaChapterList {
+				page_size: Some(5),
+				entries: latest_manga,
+				listing: Some(Listing {
+					id: String::from("latest"),
+					name: String::from("Mới Cập Nhật"),
+					kind: ListingKind::Default,
+				}),
+			},
+		}));
+
+		Ok(HomeLayout::default())
+	}
+}
+
 register_source!(
 	MoeTruyen,
+	Home,
+	ListingProvider,
 	DeepLinkHandler,
 	PageImageProcessor,
 	BaseUrlProvider

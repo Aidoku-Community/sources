@@ -1,6 +1,6 @@
 use aidoku::{
 	Chapter, MangaStatus, Result,
-	alloc::{String, Vec, borrow::ToOwned, collections::BTreeSet, vec},
+	alloc::{String, Vec, borrow::ToOwned, collections::BTreeSet, format, vec},
 	helpers::element::ElementHelpers,
 	imports::{html::Document, net::Request, std::parse_date_with_options},
 };
@@ -59,7 +59,7 @@ pub fn parse_authors(html: &Document) -> Option<Vec<String>> {
 
 pub fn parse_altnative_names(html: &Document) -> String {
 	non_empty_trimmed(
-		html.select_first(".manga-detail-meta-value")
+		html.select_first("p.manga-detail-meta-line--names .manga-detail-meta-value")
 			.and_then(|el| el.text()),
 	)
 	.unwrap_or_default()
@@ -98,6 +98,7 @@ pub fn fetch_chapter_list(first_url: &str, first_document: &Document) -> Result<
 		}
 
 		let document = Request::get(&page_url)?
+			.header("Accept-Encoding", "identity")
 			.header("Referer", first_url)
 			.html()?;
 		chapters.extend(parse_chapter_list(&document));
@@ -137,9 +138,18 @@ fn parse_chapter_list(document: &Document) -> Vec<Chapter> {
 						.filter(|number| !number.trim().is_empty())?;
 
 					let chapter_number = number.parse::<f32>().ok();
-					let title = element
+					let title_name = element
 						.select_first(".chapter-title")
 						.and_then(|title| title.text());
+
+					// fix not showing title for oneshot
+					let title = match (chapter_number, title_name) {
+						(None, Some(name)) if !name.is_empty() => {
+							Some(format!("Ch.{number} - {name}"))
+						}
+						(None, _) => Some(format!("Ch.{number}")),
+						(Some(_), title) => title,
+					};
 					let locked = element.select_first(".chapter-lock-icon").is_some();
 					let scanlators = element
 						.select_first(".chapter-sub-text")
