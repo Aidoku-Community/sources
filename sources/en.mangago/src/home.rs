@@ -112,8 +112,7 @@ fn parse_latest(row: &Element) -> Option<MangaWithChapter> {
 	})
 }
 
-pub fn layout(pages: Vec<Option<Document>>) -> HomeLayout {
-	let mut pages = pages.into_iter();
+pub fn layout(mut pages: impl Iterator<Item = Option<Document>>) -> HomeLayout {
 	let mut page = || pages.next().flatten();
 	let mut components = Vec::new();
 
@@ -133,10 +132,9 @@ pub fn layout(pages: Vec<Option<Document>>) -> HomeLayout {
 
 	let entries: Vec<_> = page()
 		.and_then(|html| {
-			let week = html
-				.select("div:has(> h2)")?
-				.position(|heading| heading.text().as_deref() == Some("Week's Top"))?;
-			html.select("div:has(> h2) + div")?.get(week)
+			html.select("div:has(> h2)")?
+				.find(|heading| heading.text().as_deref() == Some("Week's Top"))?
+				.next()
 		})
 		.map(|section| parse_cards(section.select(".updatesli")))
 		.unwrap_or_default()
@@ -191,8 +189,12 @@ pub fn layout(pages: Vec<Option<Document>>) -> HomeLayout {
 		components.extend(sections.filter_map(|section| {
 			let link = section.select_first(".li_title a")?;
 			let title = link.text()?;
+			// The phone page's links hold raw spaces, which `abs:href` can't read before iOS 17.
 			let href = link.attr("href")?;
-			let id = href.strip_prefix(BASE_URL)?.trim_matches('/');
+			let id = href
+				.strip_prefix(BASE_URL)
+				.unwrap_or(&href)
+				.trim_matches('/');
 			scroller(
 				&title,
 				parse_cards(section.select(".updatesli")),
@@ -236,8 +238,7 @@ impl Home for Mangago {
 			}
 			Ok(response.get_html()?)
 		})
-		.map(|page: Result<Document>| page.map_err(|error| last_error = Some(error)).ok())
-		.collect();
+		.map(|page: Result<Document>| page.map_err(|error| last_error = Some(error)).ok());
 
 		let layout = layout(pages);
 		if layout.components.is_empty() {
