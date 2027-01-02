@@ -13,7 +13,7 @@ pub fn prepare(request: Request) -> Request {
 		.header("Referer", REFERER)
 		.header("User-Agent", USER_AGENT);
 	if let Some(token) =
-		defaults_get_map(VERIFY_KEY).and_then(|cookies| cookies.get(TRUST_COOKIE_KEY).cloned())
+		defaults_get_map(VERIFY_KEY).and_then(|mut cookies| cookies.remove(TRUST_COOKIE_KEY))
 	{
 		request = request.header("Cookie", &format!("{TRUST_COOKIE_KEY}={token}"));
 	}

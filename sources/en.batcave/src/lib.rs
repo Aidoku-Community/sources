@@ -55,7 +55,7 @@ impl Source for BatCave {
 		if query.is_none()
 			&& let Some(character) = chosen_character(&filters)
 		{
-			return discovery::character(character, page);
+			return discovery::character(character);
 		}
 
 		let url = if let Some(query) = query {
@@ -71,28 +71,12 @@ impl Source for BatCave {
 					filters_vec.join("/")
 				)
 			} else {
-				format!(
-					"{BASE_URL}/comix/{}",
-					if page > 1 {
-						format!("page/{page}/")
-					} else {
-						String::new()
-					}
-				)
+				discovery::catalog_url(page)
 			}
 		};
 
 		let html = Request::get(&url)?.batcave_html()?;
-
-		let entries = html
-			.select("#dle-content > .readed")
-			.map(|elements| {
-				elements
-					.filter_map(|element| discovery::catalog_entry(&element))
-					.collect::<Vec<Manga>>()
-			})
-			.unwrap_or_default();
-
+		let entries = discovery::catalog_entries(&html);
 		let has_next_page = html
 			.select_first("div.pagination__pages")
 			.and_then(|el| el.children().next_back())
@@ -122,10 +106,9 @@ impl Source for BatCave {
 		let html = Request::get(&url)?.batcave_html()?;
 
 		if needs_details {
-			manga.title = html
-				.select_first("header h1")
-				.and_then(|x| x.text())
-				.unwrap_or_default();
+			if let Some(title) = discovery::select_text(&html, "header h1") {
+				manga.title = title;
+			}
 
 			manga.description = html.select_first(".page__text").and_then(|x| x.text());
 
@@ -163,7 +146,7 @@ impl Source for BatCave {
 							.attr("abs:href")
 							.is_none_or(|url| guides::folder_id(&url).is_none())
 					})
-					.map(|element| {
+					.filter_map(|element| {
 						// The app opens a chip only when it matches a genre filter's
 						// name exactly, and the site writes them in lower case.
 						element
@@ -173,7 +156,7 @@ impl Source for BatCave {
 								genres.iter().find(|(genre, _)| genre == id)
 							})
 							.map(|(_, name)| name.clone())
-							.unwrap_or_else(|| element.text().unwrap_or_default())
+							.or_else(|| element.text().filter(|name| !name.is_empty()))
 					})
 					.collect::<Vec<String>>()
 			});

@@ -334,13 +334,7 @@ fn tile(element: &Element) -> Option<(String, String, Option<String>)> {
 	let title = discovery::text(element, ".folder-tile__title")?;
 	let image_url = element
 		.select_first("img.folder-tile__poster")
-		.and_then(|image| {
-			["abs:data-src", "abs:src"].into_iter().find_map(|attr| {
-				image
-					.attr(attr)
-					.filter(|v| v.starts_with("http://") || v.starts_with("https://"))
-			})
-		});
+		.and_then(|image| discovery::image_url(&image));
 	Some((id, title, image_url))
 }
 
@@ -406,13 +400,7 @@ fn fetch(url: String) -> Result<Document> {
 
 /// The Starter guides or Community guides catalog, optionally searched.
 pub fn catalog(starter: bool, query: Option<&str>, page: i32) -> Result<MangaPageResult> {
-	let mut result = MangaPageResult {
-		entries: Vec::new(),
-		has_next_page: false,
-	};
-	if page < 1 || (page > 1 && (starter || query.is_some())) {
-		return Ok(result);
-	}
+	let mut result = MangaPageResult::default();
 	if starter {
 		let html = fetch(format!("{BASE_URL}/folder/"))?;
 		result.entries = mangas(starter_tiles(&html));
@@ -445,9 +433,7 @@ pub fn catalog(starter: bool, query: Option<&str>, page: i32) -> Result<MangaPag
 		if result.entries.is_empty() {
 			bail!("Reading guides unavailable. Verify BatCave Access and retry.")
 		}
-		let next = page
-			.checked_add(1)
-			.map(|next| format!("{BASE_URL}/folder/page/{next}/"));
+		let next = Some(format!("{BASE_URL}/folder/page/{}/", page + 1));
 		result.has_next_page = html
 			.select(".pagination__pages a")
 			.is_some_and(|mut links| links.any(|link| link.attr("abs:href") == next));

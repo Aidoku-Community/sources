@@ -48,7 +48,11 @@ pub fn text(element: &Element, selector: &str) -> Option<String> {
 }
 
 pub fn cover(element: &Element) -> Option<String> {
-	let image = element.select_first("img")?;
+	image_url(&element.select_first("img")?)
+}
+
+/// An image's address, taking the lazy-loaded one over its placeholder.
+pub fn image_url(image: &Element) -> Option<String> {
 	["abs:data-src", "abs:src"].into_iter().find_map(|attr| {
 		image
 			.attr(attr)
@@ -175,7 +179,7 @@ pub fn is_catalog_listing(id: &str) -> bool {
 	sort_key(id).is_some()
 }
 
-fn catalog_url(page: i32) -> String {
+pub fn catalog_url(page: i32) -> String {
 	if page == 1 {
 		format!("{BASE_URL}/comix/")
 	} else {
@@ -186,7 +190,7 @@ fn catalog_url(page: i32) -> String {
 /// The request for one page of a full-catalog listing. Sorting only works as a
 /// form post, and only on the unfiltered catalog.
 pub fn catalog_request(id: &str, page: i32) -> Result<Request> {
-	let Some(sort) = sort_key(id).filter(|_| page > 0) else {
+	let Some(sort) = sort_key(id) else {
 		bail!("Invalid BatCave listing")
 	};
 	let url = catalog_url(page);
@@ -200,15 +204,18 @@ pub fn catalog_request(id: &str, page: i32) -> Result<Request> {
 	})
 }
 
-pub fn parse_catalog(html: &Document, page: i32) -> Result<MangaPageResult> {
-	let entries: Vec<Manga> = html
-		.select("#dle-content > .readed")
+pub fn catalog_entries(html: &Document) -> Vec<Manga> {
+	html.select("#dle-content > .readed")
 		.map(|elements| elements.filter_map(|e| catalog_entry(&e)).collect())
-		.unwrap_or_default();
+		.unwrap_or_default()
+}
+
+pub fn parse_catalog(html: &Document, page: i32) -> Result<MangaPageResult> {
+	let entries = catalog_entries(html);
 	if entries.is_empty() {
 		bail!("BatCave returned no comics. Verify access and retry.")
 	}
-	let next = page.checked_add(1).map(catalog_url);
+	let next = Some(catalog_url(page + 1));
 	let has_next_page = html
 		.select(".pagination__pages a")
 		.is_some_and(|mut links| links.any(|link| link.attr("abs:href") == next));
@@ -257,7 +264,6 @@ fn newest_issue(row: &Element) -> Option<MangaWithChapter> {
 	let (date, name) = label.split_once(" - ")?;
 	let name = name.strip_prefix(title.as_str()).unwrap_or(name).trim();
 	let chapter = Chapter {
-		url: Some(format!("{BASE_URL}{key}")),
 		chapter_number: name
 			.find('#')
 			.and_then(|index| name[index + 1..].parse::<f32>().ok()),
@@ -355,24 +361,23 @@ fn character_buttons() -> Vec<FilterItem> {
 }
 
 /// Every comic on a character's page. The site puts them all on one page.
-pub fn character(id: &str, page: i32) -> Result<MangaPageResult> {
-	let mut entries: Vec<Manga> = Vec::new();
-	if page == 1 {
-		let html = Request::get(format!("{BASE_URL}/character/{id}/"))?
-			.timeout(20.0)
-			.batcave_html()?;
-		let mut seen = BTreeSet::new();
-		if let Some(cards) = html.select(".char-page a.char-card-link") {
-			// Related characters use the same cards; only comics have a series key.
-			entries.extend(
-				cards
-					.filter_map(|card| manga(&card, ".char-card-title"))
-					.filter(|entry| seen.insert(entry.key.clone())),
-			);
-		}
-		if entries.is_empty() {
-			bail!("BatCave returned no comics for this character. Verify access and retry.")
-		}
+pub fn character(id: &str) -> Result<MangaPageResult> {
+	let html = Request::get(format!("{BASE_URL}/character/{id}/"))?
+		.timeout(20.0)
+		.batcave_html()?;
+	let mut seen = BTreeSet::new();
+	// Related characters use the same cards; only comics have a series key.
+	let entries: Vec<Manga> = html
+		.select(".char-page a.char-card-link")
+		.map(|cards| {
+			cards
+				.filter_map(|card| manga(&card, ".char-card-title"))
+				.filter(|entry| seen.insert(entry.key.clone()))
+				.collect()
+		})
+		.unwrap_or_default();
+	if entries.is_empty() {
+		bail!("BatCave returned no comics for this character. Verify access and retry.")
 	}
 	Ok(MangaPageResult {
 		entries,
@@ -511,9 +516,6 @@ pub fn selected_genres(html: &Document, selected: &[String]) -> Vec<Listing> {
 }
 
 pub fn listing_url(listing: &Listing, page: i32) -> Option<String> {
-	if page < 1 {
-		return None;
-	}
 	let (kind, id) = listing.id.split_once(':')?;
 	if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
 		return None;
@@ -569,15 +571,12 @@ pub fn parse_listing(html: &Document, listing: &Listing, page: i32) -> Result<Ma
 	if guide && html.select_first("#dle-content .folder-static").is_none() {
 		bail!("Reading guide unavailable. Verify BatCave Access and retry.");
 	}
-	let has_next_page = page
-		.checked_add(1)
-		.and_then(|next| listing_url(listing, next))
-		.is_some_and(|next_url| {
-			html.select(".pagination__pages a")
-				.is_some_and(|mut links| {
-					links.any(|link| link.attr("abs:href").as_deref() == Some(next_url.as_str()))
-				})
-		});
+	let has_next_page = listing_url(listing, page + 1).is_some_and(|next_url| {
+		html.select(".pagination__pages a")
+			.is_some_and(|mut links| {
+				links.any(|link| link.attr("abs:href").as_deref() == Some(next_url.as_str()))
+			})
+	});
 	Ok(MangaPageResult {
 		entries,
 		has_next_page,
