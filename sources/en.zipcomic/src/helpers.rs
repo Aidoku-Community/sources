@@ -149,18 +149,13 @@ fn native_snapshot(url: &str, kind: &Kind) -> Option<Snapshot> {
 						continue;
 					};
 					let href = link.attr("abs:href")?;
-					let key = href
-						.strip_prefix(REFERER)?
-						.trim_end_matches('/')
-						.to_string();
-					if parsing::item_url(&key).is_none()
-						|| data.chapters.iter().any(|issue| issue.key == key)
-					{
+					let (_, key) = parsing::issue_keys(&href)?;
+					if data.chapters.iter().any(|issue| issue.key == key) {
 						continue;
 					}
 					let title = link.text().unwrap_or_default();
 					data.chapters.push(Issue {
-						key,
+						key: key.into(),
 						number: parsing::issue_number(&title),
 						title,
 					});

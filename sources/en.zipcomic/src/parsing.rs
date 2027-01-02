@@ -1,3 +1,4 @@
+use crate::BASE_URL;
 use aidoku::{
 	alloc::{String, Vec},
 	prelude::*,
@@ -13,12 +14,10 @@ fn valid_slug(value: &str) -> bool {
 // Aidoku's series header shows authors, so retain the proper artist field
 // and expose a clearly labeled artist credit alongside the website synopsis.
 pub fn description_with_artists(synopsis: Option<&str>, artists: &[String]) -> Option<String> {
-	let synopsis = synopsis
-		.map(str::trim)
-		.filter(|text| !text.is_empty() && !text.eq_ignore_ascii_case("n/a"));
+	let synopsis = synopsis.filter(|text| !text.is_empty() && !text.eq_ignore_ascii_case("n/a"));
 	let artists = artists
 		.iter()
-		.map(|artist| artist.trim())
+		.map(String::as_str)
 		.filter(|artist| !artist.is_empty())
 		.collect::<Vec<_>>();
 	let credit = if artists.is_empty() {
@@ -47,7 +46,7 @@ pub fn valid_image_url(url: &str) -> bool {
 }
 
 pub fn issue_number(title: &str) -> Option<f32> {
-	let lower = title.trim().to_ascii_lowercase();
+	let lower = title.to_ascii_lowercase();
 	let number = lower
 		.strip_prefix("issue")?
 		.trim()
@@ -64,14 +63,8 @@ pub fn item_url(key: &str) -> Option<String> {
 }
 
 fn path_key(url: &str) -> Option<&str> {
-	let path = [
-		"https://www.zipcomic.com/",
-		"https://zipcomic.com/",
-		"http://www.zipcomic.com/",
-		"http://zipcomic.com/",
-	]
-	.into_iter()
-	.find_map(|base| url.strip_prefix(base))?;
+	// The app only sends links under the URL in `source.json`.
+	let path = url.strip_prefix(BASE_URL)?.strip_prefix('/')?;
 	let key = path.split(['?', '#']).next()?.trim_end_matches('/');
 	valid_slug(key).then_some(key)
 }

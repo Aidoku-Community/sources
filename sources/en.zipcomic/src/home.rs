@@ -88,7 +88,11 @@ impl Home for ZipComic {
 					.and_then(|html| native_list(html, 1));
 				let data = match data {
 					Some(data) => Some(data),
-					None => load(&genre_url(&genre.key, 1).unwrap(), Kind::List).ok(),
+					None => {
+						let url =
+							genre_url(&genre.key, 1).ok_or(error!("Invalid ZipComic genre"))?;
+						load(&url, Kind::List).ok()
+					}
 				};
 				if let Some(data) = data {
 					let component = rail(genre.title.clone(), data.cards, Some(listing(genre)));
