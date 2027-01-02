@@ -1,0 +1,42 @@
+[
+	{
+		"type": "sort",
+		"id": "m_orderby",
+		"title": "排序",
+		"canAscend": false,
+		"options": ["相关性", "最近更新", "A-Z", "评分", "热门", "浏览最多", "新上架"]
+	},
+	{
+		"type": "multi-select",
+		"id": "status[]",
+		"title": "状态",
+		"canExclude": false,
+		"options": ["连载中", "完结", "停刊", "休刊", "即将推出"],
+		"ids": ["on-going", "end", "canceled", "on-hold", "upcoming"]
+	},
+	{
+		"type": "multi-select",
+		"id": "genre[]",
+		"title": "分类",
+		"isGenre": true,
+		"canExclude": false,
+		"usesTagStyle": true,
+		"options": ["BL", "全年龄", "动画", "汉化同人志", "汉化日漫", "英文漫画", "韩漫"],
+		"ids": ["bl", "all-ages-manhwa", "animation", "doujinshi", "manga", "en-manhwa", "manhwa"]
+	},
+	{
+		"type": "select",
+		"id": "op",
+		"title": "分类条件",
+		"hideFromHeader": true,
+		"options": ["包含任一分类", "包含全部分类"],
+		"ids": ["", "1"]
+	},
+	{
+		"type": "text",
+		"id": "author",
+		"title": "作者",
+		"placeholder": "作者名",
+		"hideFromHeader": true
+	}
+]
