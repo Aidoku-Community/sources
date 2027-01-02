@@ -1,0 +1,27 @@
+[
+	{
+		"type": "group",
+		"title": "Reading",
+		"items": [
+			{
+				"type": "switch",
+				"key": "showAuthorNotes",
+				"title": "Show Author Notes",
+				"default": true
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Chapters",
+		"footer": "Locked chapters are early access for an author's supporters.",
+		"items": [
+			{
+				"type": "switch",
+				"key": "showLocked",
+				"title": "Show Locked Chapters",
+				"default": false
+			}
+		]
+	}
+]

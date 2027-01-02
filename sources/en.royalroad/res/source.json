@@ -1,0 +1,50 @@
+{
+	"info": {
+		"id": "en.royalroad",
+		"name": "Royal Road",
+		"version": 1,
+		"url": "https://www.royalroad.com",
+		"urls": [
+			"https://royalroad.com"
+		],
+		"contentRating": 1,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	},
+	"listings": [
+		{
+			"id": "weekly-popular",
+			"name": "Popular This Week"
+		},
+		{
+			"id": "rising-stars",
+			"name": "Rising Stars"
+		},
+		{
+			"id": "complete",
+			"name": "Best Completed"
+		},
+		{
+			"id": "latest-updates",
+			"name": "Latest Updates"
+		},
+		{
+			"id": "active-popular",
+			"name": "Best Ongoing"
+		},
+		{
+			"id": "best-rated",
+			"name": "Best Rated"
+		},
+		{
+			"id": "trending",
+			"name": "Trending"
+		},
+		{
+			"id": "hidden-gems",
+			"name": "Hidden Gems"
+		}
+	]
+}
