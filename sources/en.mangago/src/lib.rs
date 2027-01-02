@@ -1,15 +1,15 @@
 #![no_std]
 use aidoku::{
-	Chapter, ContentRating, DeepLinkHandler, DeepLinkResult, FilterValue, ImageResponse, Manga,
-	MangaPageResult, MangaStatus, Page, PageContent, PageContext, PageImageProcessor, Result,
-	Source, Viewer,
+	Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, ImageResponse, Listing, ListingProvider,
+	Manga, MangaPageResult, MangaStatus, Page, PageContent, PageContext, PageImageProcessor,
+	Result, Source, Viewer,
 	alloc::{
 		Vec,
 		string::{String, ToString},
 		vec,
 	},
 	canvas::Rect,
-	helpers::uri::QueryParameters,
+	helpers::uri::{QueryParameters, encode_uri},
 	imports::{
 		canvas::{Canvas, ImageRef},
 		net::Request,
@@ -21,6 +21,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 
 mod crypto;
 mod helpers;
+mod home;
 
 const BASE_URL: &str = "https://www.mangago.me";
 const DESKTOP_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36";
@@ -83,7 +84,7 @@ impl Source for Mangago {
 						}
 						"genre" => {
 							if !included.is_empty() {
-								genre = included.join(",");
+								genre = encode_uri(included.join(","));
 							}
 							if !excluded.is_empty() {
 								qs.push("e", Some(&excluded.join(",")));
@@ -96,36 +97,7 @@ impl Source for Mangago {
 			}
 			format!("{BASE_URL}/genre/{genre}/{page}/?{qs}")
 		};
-		let html = Request::get(url)?.html()?;
-
-		let entries = html
-			.select(".updatesli, .pic_list > li")
-			.map(|els| {
-				els.filter_map(|el| {
-					let link_el = el.select_first(".thm-effect")?;
-					let url = link_el.attr("abs:href")?;
-					let key = url.strip_prefix(BASE_URL)?.into();
-					let title = link_el.attr("title").unwrap_or_default();
-					let cover = link_el
-						.select_first("img")
-						.and_then(|el| el.attr("abs:data-src").or_else(|| el.attr("abs:src")));
-
-					Some(Manga {
-						key,
-						title,
-						cover,
-						url: Some(url),
-						..Default::default()
-					})
-				})
-				.collect()
-			})
-			.unwrap_or_default();
-
-		Ok(MangaPageResult {
-			entries,
-			has_next_page: html.select_first(".current + li > a").is_some(),
-		})
+		Ok(helpers::parse_page(&Request::get(url)?.html()?))
 	}
 
 	fn get_manga_update(
@@ -150,7 +122,7 @@ impl Source for Mangago {
 				.and_then(|el| el.attr("abs:src"));
 			manga.description = info_el
 				.select_first(".manga_summary")
-				.and_then(|el| el.text());
+				.and_then(|el| helpers::description(&el));
 
 			for el in info_el
 				.select(".manga_info li, .manga_right tr")
@@ -171,7 +143,7 @@ impl Source for Mangago {
 							})
 							.unwrap_or_default();
 					}
-					"author(s):" | "author" => {
+					"author(s):" | "author:" => {
 						manga.authors = el
 							.select("a")
 							.map(|els| els.filter_map(|el| el.text()).collect());
@@ -182,17 +154,7 @@ impl Source for Mangago {
 							.map(|els| els.filter_map(|el| el.text()).collect());
 
 						let tags = manga.tags.as_deref().unwrap_or_default();
-						manga.content_rating = if tags
-							.as_ref()
-							.iter()
-							.any(|e| matches!(e.as_str(), "Adult" | "Smut" | "Yaoi"))
-						{
-							ContentRating::NSFW
-						} else if tags.iter().any(|e| e == "Ecchi") {
-							ContentRating::Suggestive
-						} else {
-							ContentRating::Safe
-						};
+						manga.content_rating = helpers::content_rating(tags);
 						manga.viewer = if tags.iter().any(|e| e == "Webtoons") {
 							Viewer::Webtoon
 						} else {
@@ -336,6 +298,13 @@ impl Source for Mangago {
 	}
 }
 
+impl ListingProvider for Mangago {
+	fn get_manga_list(&self, listing: Listing, page: i32) -> Result<MangaPageResult> {
+		let url = helpers::listing_url(&listing.id, page);
+		Ok(helpers::parse_page(&Request::get(url)?.html()?))
+	}
+}
+
 impl PageImageProcessor for Mangago {
 	fn process_page_image(
 		&self,
@@ -420,9 +389,14 @@ impl DeepLinkHandler for Mangago {
 				Ok(Some(DeepLinkResult::Manga { key: manga_key }))
 			}
 			// /read-manga/<manga>/mrk/<chapter>/(pg-1/)?
-			["read-manga", manga, mrk, chapter, ..] => {
+			["read-manga", manga, mrk, chapter, rest @ ..] => {
 				let manga_key = format!("{READ_MANGA_PATH}/{manga}/",);
-				let chapter_key = format!("{READ_MANGA_PATH}/{manga}/{mrk}/{chapter}/");
+				// A few chapters end in `Ch0` instead of a page number.
+				let page = rest
+					.first()
+					.filter(|part| part.starts_with("Ch"))
+					.unwrap_or(&"pg-1");
+				let chapter_key = format!("{READ_MANGA_PATH}/{manga}/{mrk}/{chapter}/{page}/");
 				Ok(Some(DeepLinkResult::Chapter {
 					manga_key,
 					key: chapter_key,
@@ -433,4 +407,10 @@ impl DeepLinkHandler for Mangago {
 	}
 }
 
-register_source!(Mangago, PageImageProcessor, DeepLinkHandler);
+register_source!(
+	Mangago,
+	Home,
+	ListingProvider,
+	PageImageProcessor,
+	DeepLinkHandler
+);
