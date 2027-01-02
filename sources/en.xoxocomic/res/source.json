@@ -1,0 +1,42 @@
+{
+	"info": {
+		"id": "en.xoxocomic",
+		"name": "XOXO Comics",
+		"version": 1,
+		"url": "https://xoxocomic.com",
+		"contentRating": 0,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	},
+	"listings": [
+		{
+			"id": "comic-update",
+			"name": "Daily Updates"
+		},
+		{
+			"id": "hot-comic",
+			"name": "Hot"
+		},
+		{
+			"id": "new-comic",
+			"name": "New Comics"
+		},
+		{
+			"id": "popular-comic",
+			"name": "Popular Comics"
+		},
+		{
+			"id": "ongoing-comic",
+			"name": "Ongoing"
+		},
+		{
+			"id": "completed-comic",
+			"name": "Completed"
+		}
+	],
+	"config": {
+		"hidesFiltersWhileSearching": false
+	}
+}
