@@ -49,4 +49,14 @@ impl SingleChapter {
 pub struct PageList {
 	pub images: Vec<String>,
 	pub pages: Option<usize>,
+	/// The puzzle's key, mode and difficulty, sent with the reader page only.
+	pub rk: Option<String>,
+	pub rp: Option<String>,
+	pub rv: Option<u32>,
+}
+
+#[derive(Deserialize)]
+pub struct PageReply {
+	pub success: bool,
+	pub data: Option<PageList>,
 }
