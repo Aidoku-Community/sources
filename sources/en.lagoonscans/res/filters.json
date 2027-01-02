@@ -4,12 +4,11 @@
 		"id": "order",
 		"canAscend": false,
 		"options": [
-			"Default",
-			"A-Z",
-			"Z-A",
-			"Update",
-			"Added",
-			"Popular"
+			"Latest Update",
+			"Top Rated",
+			"Most Chapters",
+			"A to Z",
+			"Newly Added"
 		]
 	},
 	{
@@ -51,6 +50,23 @@
 		]
 	},
 	{
+		"type": "select",
+		"id": "chapters",
+		"title": "Minimum Chapters",
+		"options": [
+			"All",
+			"20+",
+			"50+",
+			"100+"
+		],
+		"ids": [
+			"",
+			"20",
+			"50",
+			"100"
+		]
+	},
+	{
 		"type": "multi-select",
 		"id": "genre[]",
 		"title": "Genre",
@@ -58,26 +74,32 @@
 		"canExclude": false,
 		"options": [
 			"Academy",
-			"action",
+			"Action",
 			"Adventure",
 			"Comedy",
+			"Cultivation",
 			"Dark Fantasy",
 			"Drama",
 			"Fantasy",
-			"game",
+			"Game",
 			"Harem",
 			"Hidden Power",
 			"Historical",
 			"Horror",
+			"Legal Drama",
 			"Magic",
 			"Martial Arts",
 			"Mature",
-			"murim",
+			"Medical",
+			"Monsters",
+			"Murim",
 			"Mystery",
 			"Necromancer",
 			"OP Protagonist",
+			"Overpowered",
 			"Overpowered MC",
 			"OverpoweredMC",
+			"Politics",
 			"Psychological",
 			"Rebirth",
 			"Regression",
@@ -90,17 +112,23 @@
 			"Shonen",
 			"Shounen",
 			"Slice of Life",
+			"Sports",
 			"Supernatural",
+			"Superpower",
 			"Survival",
-			"system",
+			"System",
 			"Thriller",
-			"Tragedy"
+			"Tower",
+			"Tragedy",
+			"Vampires",
+			"Violence"
 		],
 		"ids": [
 			"199",
 			"3",
 			"13",
 			"17",
+			"300",
 			"251",
 			"5",
 			"6",
@@ -109,15 +137,20 @@
 			"276",
 			"8",
 			"35",
+			"404",
 			"224",
 			"9",
 			"36",
+			"331",
+			"384",
 			"195",
 			"44",
 			"149",
 			"233",
+			"398",
 			"262",
 			"240",
+			"307",
 			"59",
 			"78",
 			"222",
@@ -130,24 +163,16 @@
 			"250",
 			"14",
 			"60",
+			"348",
 			"15",
+			"295",
 			"49",
 			"71",
 			"230",
-			"43"
+			"313",
+			"43",
+			"401",
+			"367"
 		]
-	},
-	{
-		"type": "text",
-		"id": "author",
-		"title": "Author",
-		"hideFromHeader": true
-	},
-	{
-		"type": "text",
-		"id": "yearx",
-		"title": "Year",
-		"placeholder": "2024",
-		"hideFromHeader": true
 	}
 ]
