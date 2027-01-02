@@ -1,0 +1,152 @@
+[
+	{
+		"type": "sort",
+		"id": "sort",
+		"options": [
+			"Views",
+			"Views This Week",
+			"Rating",
+			"Update Time",
+			"Name"
+		]
+	},
+	{
+		"type": "multi-select",
+		"id": "genres",
+		"title": "Genres",
+		"isGenre": true,
+		"canExclude": true,
+		"options": [
+			"Action",
+			"Adventure",
+			"Comedy",
+			"Doujinshi",
+			"Drama",
+			"Ecchi",
+			"Fantasy",
+			"Harem",
+			"Historical",
+			"Horror",
+			"Josei",
+			"Mature",
+			"Mecha",
+			"Mystery",
+			"Psychological",
+			"Romance",
+			"Sci-fi",
+			"Seinen",
+			"Shoujo",
+			"Shounen",
+			"Sports",
+			"Supernatural",
+			"Tragedy",
+			"Yaoi",
+			"Yuri"
+		]
+	},
+	{
+		"type": "select",
+		"id": "status",
+		"title": "Status",
+		"options": [
+			"Any",
+			"Ongoing",
+			"Completed"
+		],
+		"ids": [
+			"",
+			"ongoing",
+			"completed"
+		]
+	},
+	{
+		"type": "select",
+		"id": "type",
+		"title": "Type",
+		"options": [
+			"Any",
+			"Japanese Manga",
+			"Korean Manhwa",
+			"Chinese Manhua"
+		],
+		"ids": [
+			"",
+			"manga",
+			"manhwa",
+			"manhua"
+		]
+	},
+	{
+		"type": "select",
+		"id": "rating",
+		"title": "Rating",
+		"hideFromHeader": true,
+		"options": [
+			"Any",
+			"5 Stars",
+			"4 Stars",
+			"3 Stars",
+			"2 Stars",
+			"1 Star",
+			"No Stars",
+			"More Than 4 Stars",
+			"More Than 3 Stars",
+			"More Than 2 Stars",
+			"More Than 1 Star",
+			"Less Than 5 Stars",
+			"Less Than 4 Stars",
+			"Less Than 3 Stars",
+			"Less Than 2 Stars"
+		],
+		"ids": [
+			"",
+			"eq-5",
+			"eq-4",
+			"eq-3",
+			"eq-2",
+			"eq-1",
+			"eq-0",
+			"gt-4",
+			"gt-3",
+			"gt-2",
+			"gt-1",
+			"lt-5",
+			"lt-4",
+			"lt-3",
+			"lt-2"
+		]
+	},
+	{
+		"type": "text",
+		"id": "author",
+		"title": "Author",
+		"placeholder": "Author name",
+		"hideFromHeader": true
+	},
+	{
+		"type": "text",
+		"id": "artist",
+		"title": "Artist",
+		"placeholder": "Artist name",
+		"hideFromHeader": true
+	},
+	{
+		"type": "select",
+		"id": "released_method",
+		"title": "Released",
+		"hideFromHeader": true,
+		"options": ["On", "Before"],
+		"ids": ["eq", "lt"]
+	},
+	{
+		"type": "text",
+		"id": "released",
+		"title": "Year of Release",
+		"placeholder": "Year",
+		"hideFromHeader": true
+	},
+	{
+		"type": "note",
+		"text": "Sorting works while browsing with up to one genre, status or type. Any other filter, or a search, uses the site's own order."
+	}
+]
