@@ -1,0 +1,73 @@
+[
+	{
+		"type": "group",
+		"title": "Account",
+		"items": [
+			{
+				"type": "login",
+				"key": "login",
+				"title": "LOGIN",
+				"notification": "login",
+				"method": "basic",
+				"useEmail": true
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Content",
+		"footer": "Searching for the MTL tag shows machine translations even when they're hidden.",
+		"items": [
+			{
+				"type": "switch",
+				"key": "showMature",
+				"title": "Show Mature Content",
+				"subtitle": "Show the series the site marks as 18+.",
+				"default": false,
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "switch",
+				"key": "hideMtl",
+				"title": "Hide MTL",
+				"subtitle": "Hide the series tagged as machine translations.",
+				"default": false,
+				"refreshes": [
+					"content"
+				]
+			},
+			{
+				"type": "switch",
+				"key": "labelNovels",
+				"title": "Label Novels",
+				"subtitle": "Add (Novel) after the titles of novels.",
+				"default": true,
+				"refreshes": [
+					"content"
+				]
+			}
+		]
+	},
+	{
+		"type": "group",
+		"title": "Experimental",
+		"footer": "Show Illustrations adds a chapter of pictures after each light novel chapter that has some; refresh a series after changing either setting. Whole volumes can be too long for the Scroll reader and may close the app, so read them in the Paged one.",
+		"items": [
+			{
+				"type": "switch",
+				"key": "showIllustrations",
+				"title": "Show Illustrations",
+				"default": true
+			},
+			{
+				"type": "switch",
+				"key": "wholeVolumes",
+				"title": "Whole Volumes",
+				"subtitle": "List each light novel volume as one chapter instead of splitting it.",
+				"default": false
+			}
+		]
+	}
+]

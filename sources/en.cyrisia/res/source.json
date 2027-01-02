@@ -1,0 +1,27 @@
+{
+	"info": {
+		"id": "en.cyrisia",
+		"name": "Cyrisia",
+		"version": 1,
+		"url": "https://cyrisia.com",
+		"contentRating": 1,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	},
+	"listings": [
+		{
+			"id": "ln",
+			"name": "Light Novels"
+		},
+		{
+			"id": "webnovel",
+			"name": "Web Novels"
+		},
+		{
+			"id": "comic",
+			"name": "Comics"
+		}
+	]
+}
