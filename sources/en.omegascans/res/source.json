@@ -1,0 +1,26 @@
+{
+	"info": {
+		"id": "en.omegascans",
+		"name": "Omega Scans",
+		"version": 4,
+		"url": "https://omegascans.org",
+		"contentRating": 2,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.8.3"
+	},
+	"listings": [
+		{
+			"id": "Comic",
+			"name": "Latest Comic Updates"
+		},
+		{
+			"id": "Novel",
+			"name": "Latest Novel Updates"
+		}
+	],
+	"config": {
+		"supportsAuthorSearch": true
+	}
+}
