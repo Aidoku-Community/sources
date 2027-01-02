@@ -7,11 +7,11 @@ edition = "2024"
 crate-type = ["cdylib"]
 
 [dependencies]
-aidoku = { git = "https://github.com/Aidoku/aidoku-rs.git", version = "0.3.0" }
-mangathemesia = { path = "../../templates/mangathemesia" }
+aidoku = { git = "https://github.com/Aidoku/aidoku-rs.git", version = "0.3.0", features = ["json"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
-aidoku = { git = "https://github.com/Aidoku/aidoku-rs.git", features = ["test"] }
+aidoku = { git = "https://github.com/Aidoku/aidoku-rs.git", features = ["test", "json"] }
 aidoku-test = { git = "https://github.com/Aidoku/aidoku-rs.git" }
 
 [profile.dev]

@@ -40,7 +40,7 @@ version = "0.1.0"
 dependencies = [
  "aidoku",
  "aidoku-test",
- "mangathemesia",
+ "serde_json",
 ]
 
 [[package]]
@@ -57,12 +57,6 @@ name = "autocfg"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
-
-[[package]]
-name = "base64"
-version = "0.22.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "byteorder"
@@ -173,15 +167,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
 dependencies = [
  "scopeguard",
-]
-
-[[package]]
-name = "mangathemesia"
-version = "0.1.0"
-dependencies = [
- "aidoku",
- "base64",
- "serde_json",
 ]
 
 [[package]]
