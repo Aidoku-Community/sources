@@ -1,0 +1,44 @@
+{
+	"info": {
+		"id": "en.mangahere",
+		"name": "MangaHere",
+		"version": 1,
+		"url": "https://www.mangahere.cc",
+		"urls": [
+			"https://www.mangahere.cc",
+			"https://m.mangahere.cc",
+			"https://newm.mangahere.cc"
+		],
+		"contentRating": 1,
+		"languages": [
+			"en"
+		],
+		"minAppVersion": "0.7.1"
+	},
+	"listings": [
+		{
+			"id": "hot",
+			"name": "Hot Manga Releases"
+		},
+		{
+			"id": "recommended",
+			"name": "Recommended"
+		},
+		{
+			"id": "new",
+			"name": "New Manga Releases"
+		},
+		{
+			"id": "latest",
+			"name": "Latest Updates"
+		},
+		{
+			"id": "trending",
+			"name": "Trending Manga"
+		},
+		{
+			"id": "ranking",
+			"name": "Ranking (Weekly)"
+		}
+	]
+}
