@@ -1,0 +1,16 @@
+[
+	{
+		"type": "group",
+		"title": "Chapters",
+		"footer": "Refresh a series after changing this, and read whole volumes in the Paged reader, since a long one may close the app in Scroll.",
+		"items": [
+			{
+				"type": "switch",
+				"key": "wholeVolumes",
+				"title": "Whole Volumes",
+				"subtitle": "List each volume as one chapter instead of splitting it.",
+				"default": false
+			}
+		]
+	}
+]
