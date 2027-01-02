@@ -110,7 +110,7 @@ impl Source for ZipComic {
 					.map(|issue| Chapter {
 						url: Some(format!("{BASE_URL}/{}", issue.key)),
 						key: issue.key,
-						title: Some(issue.title),
+						title: Some(issue.title).filter(|title| !title.is_empty()),
 						chapter_number: issue.number,
 						..Default::default()
 					})
