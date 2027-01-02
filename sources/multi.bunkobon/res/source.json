@@ -1,0 +1,32 @@
+{
+	"info": {
+		"id": "multi.bunkobon",
+		"name": "Bunkobon",
+		"version": 1,
+		"url": "https://bunkobon.moe",
+		"contentRating": 1,
+		"languages": [
+			"en",
+			"ja"
+		],
+		"minAppVersion": "0.8.3"
+	},
+	"listings": [
+		{
+			"id": "trending",
+			"name": "Trending"
+		},
+		{
+			"id": "en",
+			"name": "Official English"
+		},
+		{
+			"id": "ut",
+			"name": "Unofficial English"
+		},
+		{
+			"id": "jp",
+			"name": "Japanese"
+		}
+	]
+}
