@@ -1,0 +1,37 @@
+{
+	"info": {
+		"id": "zh.miwumh",
+		"name": "迷雾漫画",
+		"altNames": ["MIWU迷雾漫画", "MIWU"],
+		"version": 1,
+		"url": "https://miwumh.com",
+		"contentRating": 2,
+		"languages": ["zh"],
+		"minAppVersion": "0.8.3"
+	},
+	"listings": [
+		{
+			"id": "latest",
+			"name": "最近更新"
+		},
+		{
+			"id": "trending",
+			"name": "热门"
+		},
+		{
+			"id": "views",
+			"name": "浏览最多"
+		},
+		{
+			"id": "rating",
+			"name": "评分"
+		},
+		{
+			"id": "new-manga",
+			"name": "新上架"
+		}
+	],
+	"config": {
+		"supportsAuthorSearch": true
+	}
+}
