@@ -4,7 +4,7 @@ use aidoku::{
 	MangaPageResult, MangaStatus, Page, PageContent, Result, Source, WebLoginHandler,
 	alloc::{String, Vec, string::ToString, vec},
 	helpers::uri::encode_uri_component,
-	imports::{js::WebView, net::Request, std::sleep},
+	imports::net::Request,
 	prelude::*,
 };
 
@@ -12,6 +12,7 @@ mod helpers;
 mod home;
 mod models;
 mod parsing;
+mod reader;
 
 use models::*;
 
@@ -194,26 +195,13 @@ impl Source for BatCave {
 	}
 
 	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
-		let url = format!("{BASE_URL}{}", chapter.key);
-		let view = WebView::new();
-		view.load(Request::get(&url)?.header("Referer", REFERER).timeout(20.0))?;
-		// Read the completed normal reader rather than initial grey placeholders.
-		for _ in 0..20 {
-			if let Ok(json) = view.eval(include_str!("reader.js"))
-				&& let Ok(page_list) = serde_json::from_str::<PageList>(&json)
-				&& let Some(urls) = parsing::page_urls(page_list.images, page_list.pages)
-			{
-				return Ok(urls
-					.into_iter()
-					.map(|url| Page {
-						content: PageContent::url(url),
-						..Default::default()
-					})
-					.collect());
-			}
-			sleep(1);
-		}
-		bail!("Reader did not load. Verify BatCave Access in source settings, then retry.")
+		Ok(reader::page_list(&chapter.key)?
+			.into_iter()
+			.map(|url| Page {
+				content: PageContent::url(url),
+				..Default::default()
+			})
+			.collect())
 	}
 }
 
