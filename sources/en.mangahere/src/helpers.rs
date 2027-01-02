@@ -53,10 +53,10 @@ fn split_path(url: &str) -> Option<(&str, &str)> {
 		.into_iter()
 		.find_map(|base| url.strip_prefix(base))
 		.unwrap_or(url);
+	let path = path.split(['?', '#']).next()?;
 	let path = path
-		.split(['?', '#'])
-		.next()?
-		.strip_prefix("/manga/")?
+		.strip_prefix("/manga/")
+		.or_else(|| path.strip_prefix("/roll_manga/"))?
 		.trim_end_matches('/');
 	let (slug, rest) = path.split_once('/').unwrap_or((path, ""));
 	(!slug.is_empty()).then_some((slug, rest))
@@ -240,6 +240,9 @@ fn genre_numbers(genres: &[String]) -> String {
 pub fn search_url(query: Option<&str>, page: i32, filters: &[FilterValue]) -> String {
 	let mut qs = QueryParameters::new();
 	let mut use_search = query.is_some();
+	let mut released = None;
+	// The site's "after" choice changes nothing, so the filter leaves it out.
+	let mut released_method = "eq";
 	let mut sort = "";
 	let mut genre = None;
 	let mut status = None;
@@ -250,6 +253,9 @@ pub fn search_url(query: Option<&str>, page: i32, filters: &[FilterValue]) -> St
 	for filter in filters {
 		match filter {
 			FilterValue::Select { value, .. } if value.is_empty() => {}
+			FilterValue::Select { id, value } if id == "released_method" => {
+				released_method = value;
+			}
 			FilterValue::Sort { index, .. } => {
 				sort = SORTS.get(*index as usize).copied().unwrap_or_default();
 			}
@@ -280,19 +286,20 @@ pub fn search_url(query: Option<&str>, page: i32, filters: &[FilterValue]) -> St
 				use_search = true;
 				qs.push(id, Some(value));
 			}
+			FilterValue::Text { id, value } if id == "released" => released = Some(value.as_str()),
 			FilterValue::Text { id, value } => {
 				use_search = true;
-				if let Some(method) = id.strip_prefix("released-") {
-					qs.push_encoded("released_method", Some(method));
-					qs.push("released", Some(value));
-				} else {
-					qs.push(id, Some(value));
-				}
+				qs.push(id, Some(value));
 			}
 			_ => {}
 		}
 	}
 
+	if let Some(year) = released {
+		use_search = true;
+		qs.push_encoded("released_method", Some(released_method));
+		qs.push("released", Some(year));
+	}
 	if use_search {
 		qs.push_encoded("page", Some(&format!("{page}")));
 		return format!("{BASE_URL}/search?{qs}");

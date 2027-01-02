@@ -79,12 +79,12 @@ pub fn image_list(html: &str) -> Option<Vec<Page>> {
 		.find(|script| script.contains("newImgs=["))?;
 	let (_, list) = script.split_once("newImgs=[")?;
 	let (list, _) = list.split_once(']')?;
-	Some(
-		list.split('\'')
-			.filter(|url| url.starts_with("//"))
-			.map(page)
-			.collect(),
-	)
+	let pages: Vec<_> = list
+		.split('\'')
+		.filter(|url| url.starts_with("//"))
+		.map(page)
+		.collect();
+	(!pages.is_empty()).then_some(pages)
 }
 
 pub fn script_number(html: &str, name: &str) -> Option<i32> {

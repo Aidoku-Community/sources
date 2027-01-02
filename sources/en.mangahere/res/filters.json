@@ -179,16 +179,17 @@
 		"hideFromHeader": true
 	},
 	{
-		"type": "text",
-		"id": "released-eq",
-		"title": "Released In",
-		"placeholder": "Year",
-		"hideFromHeader": true
+		"type": "select",
+		"id": "released_method",
+		"title": "Released",
+		"hideFromHeader": true,
+		"options": ["On", "Before"],
+		"ids": ["eq", "lt"]
 	},
 	{
 		"type": "text",
-		"id": "released-lt",
-		"title": "Released Before",
+		"id": "released",
+		"title": "Year of Release",
 		"placeholder": "Year",
 		"hideFromHeader": true
 	},
